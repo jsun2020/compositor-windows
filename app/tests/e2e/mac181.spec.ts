@@ -34,11 +34,14 @@ test("linked movie scrubs to a different frame, saves a poster and grabs an inde
 
 test("appearance follows the system, persists, and AI control is opt-in", async({page})=>{
   await page.goto("/");await expect(page.getByTestId("engine-ready")).toBeVisible();
+  const surround = () => page.evaluate(()=>(window as any).__compositor.renderer.readPixels()[0]);
   await clickMenu(page,"File","settings");
   await expect(page.getByRole("checkbox",{name:/Allow local MCP/})).not.toBeChecked();
   await page.getByLabel("Appearance").selectOption("Auto");await page.emulateMedia({colorScheme:"light"});
   await expect(page.locator("html")).toHaveAttribute("data-appearance","Light");
+  await expect.poll(surround).toBe(219);
   await page.emulateMedia({colorScheme:"dark"});await expect(page.locator("html")).toHaveAttribute("data-appearance","Dark");
+  await expect.poll(surround).toBe(41);
   await page.getByLabel("Appearance").selectOption("Light");await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-appearance","Light");
 });

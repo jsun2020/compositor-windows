@@ -1,3 +1,5 @@
+import { useAppearance } from "../state/appearance";
+import { darkCanvas, lightCanvas, grayCss } from "./presentation-colors";
 import {useColorProof} from "../state/color-proof";
 import { filterHandleLine, installFilterHandles } from "./filter-handles";
 import { installSpaceHand } from "./space-hand";
@@ -26,6 +28,7 @@ import {beginText} from "../actions/text";
 export const HIT_HANDLE_PX = 6;
 
 export function CanvasView() {
+  const colors = useAppearance() === "Light" ? lightCanvas : darkCanvas;
   const glRef = useRef<HTMLCanvasElement>(null);
   const overlayRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<Renderer | null>(null);
@@ -273,7 +276,7 @@ export function CanvasView() {
     if (!state || !viewport || !engine) {
       // Closing the last tab leaves these persistent canvas elements mounted.
       // Clear both backing stores instead of keeping the closed document visible.
-      renderer.clear();
+      renderer.clear(colors);
       const ctx = overlay.getContext("2d")!;
       ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, overlay.width, overlay.height); ctx.restore();
@@ -282,15 +285,15 @@ export function CanvasView() {
     }
     const dpr = window.devicePixelRatio || 1;
     try {
-      renderer.render(engine, state, viewport, dpr, { checkerboard: checkerboardRef.current, colorProof:useColorProof.getState() }, useEditor.getState().previewEdit());
+      renderer.render(engine, state, viewport, dpr, { checkerboard: checkerboardRef.current, colors, colorProof:useColorProof.getState() }, useEditor.getState().previewEdit());
     } catch (error) {
       // An optical working-set refusal must not leave the previous image on
       // screen or unmount the editor. The document remains editable/saveable.
-      renderer.clear();
+      renderer.clear(colors);
       useEditor.getState().setError(error instanceof Error ? error.message : String(error));
     }
     paintOverlay();
-  }, [state, viewport, cropRect, tool, renderTick, engine, transformEdit, snapGuides, selectedLayerIds, maskSelected, showGuides]);
+  }, [state, viewport, cropRect, tool, renderTick, engine, colors, transformEdit, snapGuides, selectedLayerIds, maskSelected, showGuides]);
 
   // An outline being drawn or dragged repaints the overlay alone.
   useEffect(() => { paintOverlay(); }, [overlayTick]);
@@ -662,7 +665,7 @@ export function CanvasView() {
   }, []);
 
   return (
-    <div data-testid="canvas-view" style={{ position: "relative", flex: 1, minWidth: 0, minHeight: 0, overflow: "hidden", background: "#292929" }}>
+    <div data-testid="canvas-view" style={{ position: "relative", flex: 1, minWidth: 0, minHeight: 0, overflow: "hidden", background: grayCss(colors.surround) }}>
       <canvas ref={glRef} style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }} />
       <canvas ref={overlayRef} data-testid="overlay" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }} />
       <Navigator />
