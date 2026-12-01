@@ -153,6 +153,7 @@ export type PreviewRequest =
   | { preview: "Gradient"; layer: string; mask: boolean; gradient: GradientSpec; dragging: boolean };
 
 export interface LayerState {
+  movie?: MovieLink;
   gif?: GifTimeline;
   pixelDepth?: "Eight" | "Sixteen" | "Hdr";
   text?: import("../tools/text-style").TextStyle; shape?: Record<string,unknown>; effects?: LayerEffects;
@@ -231,6 +232,8 @@ export type Command =
   | {type:"EditGif";id:string;edit:GifEdit}
   | {type:"SetLayerEffects";id:string;effects:LayerEffects|null}
   | { type: "AddBlankLayer" }
+  | {type:"GrabMovieFrame";id:string}
+  | {type:"EditLayer";id:string;name?:string;visible?:boolean;opacity?:number;mode?:BlendMode;transform?:LayerTransform}
   | { type: "RenameLayer"; id: string; name: string }
   | { type: "SetLayersVisible"; ids: string[]; visible: boolean }
   | { type: "SetLayerVisible"; id: string; visible: boolean }
@@ -312,3 +315,5 @@ export interface Dirty { structure: boolean; canvas: boolean; layers: string[]; 
 export interface PixelRect { x: number; y: number; width: number; height: number; }
 
 export interface PackageFiles { manifest: string; images: { name: string; bytes: Uint8Array }[]; }
+
+export interface MovieLink { bookmark: string; windowsPath?: string; duration: number; seconds: number }

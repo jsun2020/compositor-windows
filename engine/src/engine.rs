@@ -16,6 +16,7 @@ pub struct Session {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LayerState {
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub movie: Option<MovieLink>,
     #[serde(default, skip_serializing_if = "Option::is_none")] pub gif: Option<animation::Timeline>,
     #[serde(with = "ids::upper")] pub id: Uuid,
     pub name: String,
@@ -256,6 +257,7 @@ impl Engine {
             undo_entry_id: s.history.undo_entry_id(), is_modified: s.history.is_modified(),
             path: s.path.clone(),
             layers: d.layers.iter().map(|l| LayerState {
+                movie: l.extra.movie.clone(),
                 gif: l.extra.gif.as_ref().map(animation::GifAnimation::timeline),
                 id: l.id, name: l.name.clone(), visible: l.visible, is_group: l.is_group, parent_id: l.parent_id,
                 opacity: l.opacity, blend_mode: l.blend_mode, transform: l.transform,
@@ -543,6 +545,26 @@ impl Engine {
             Command::SelectGifFrame { .. } => unreachable!(),
             Command::EditGif { id, edit } => { animation::edit(doc, id, edit)?; Ok(Dirty::everything()) },
             Command::AddBlankLayer => { ops::layers::add_blank_layer(doc)?; Ok(Dirty::structure()) }
+            Command::GrabMovieFrame { id } => {
+                let index=doc.index_of(id).ok_or(CommandError::NoLayer)?;
+                let src=&doc.layers[index];
+                let link=src.extra.movie.as_ref().ok_or(CommandError::NoLayer)?;
+                let pixels=src.pixels.as_ref().ok_or(CommandError::NoLayer)?;
+                if doc.layers.len()>=crate::MAX_LAYERS || u64::from(pixels.width)*u64::from(pixels.height)>MAX_PIXELS.saturating_sub(doc.used_pixels()){
+                    return Err(CommandError::Refused("Frame exceeds the project budget".into()));
+                }
+                let mut still=Layer::with_pixels(&format!("{} · {:.2}s",src.name,link.seconds),pixels.clone(),src.transform.origin);
+                still.transform=src.transform;still.parent_id=src.parent_id;
+                doc.active_layer_id=Some(still.id);doc.layers.insert(index+1,still);Ok(Dirty::structure())
+            }
+            Command::EditLayer { id,name,visible,opacity,mode,transform } => {
+                if let Some(v)=name { ops::layers::rename_layer(doc,id,&v)?; }
+                if let Some(v)=visible { ops::layers::set_layer_visible(doc,id,v)?; }
+                if let Some(v)=opacity { ops::appearance::set_opacity(doc,id,v)?; }
+                if let Some(v)=mode { ops::appearance::set_blend_mode(doc,id,v)?; }
+                if let Some(v)=transform { ops::transform::set_transform(doc,id,v)?; }
+                Ok(Dirty::structure())
+            }
             Command::RenameLayer { id, name } => { ops::layers::rename_layer(doc, id, &name)?; Ok(Dirty::structure()) }
             Command::SetLayersVisible { ids, visible } => {
                 for id in ids { ops::layers::set_layer_visible(doc, id, visible)?; }
@@ -786,6 +808,41 @@ impl Engine {
                 Ok(id)
             }
         }
+    }
+
+    pub fn import_movie(&mut self, id: Option<Uuid>, image: Raster, name: &str, movie: MovieLink, at: Option<Point>) -> Result<Uuid, CommandError> {
+        if !movie.valid() { return Err(ProjectError::Invalid.into()); }
+        let (width,height)=(image.width,image.height);
+        let add=|doc:&mut Document| {
+            let layer=ops::layers::import_raster(doc,image,name,at)?;
+            doc.layer_mut(layer).unwrap().extra.movie=Some(movie);
+            Ok(Dirty::structure())
+        };
+        if let Some(id)=id { self.edit(id,|doc,_|add(doc))?; return Ok(id); }
+        let mut doc=Document::new(width,height); add(&mut doc)?;
+        let id=self.insert(doc,None); self.session_mut(id)?.history.mark_never_saved(); Ok(id)
+    }
+
+    pub fn movie_frame(&mut self, id:Uuid, layer:Uuid, image:Raster, movie:MovieLink, commit:bool) -> Result<(),CommandError> {
+        if !movie.valid() { return Err(ProjectError::Invalid.into()); }
+        let doc=self.document(id).ok_or(CommandError::NoDocument)?;
+        let original=doc.layer(layer).filter(|l|l.extra.movie.is_some()).ok_or(CommandError::NoLayer)?;
+        if commit {
+            self.clear_preview(id);
+            self.edit(id, |doc,_| {
+                let old=doc.layer(layer).and_then(|l|l.pixels.as_ref()).ok_or(CommandError::NoLayer)?;
+                if (image.width,image.height)!=(old.width,old.height) {return Err(CommandError::Refused("Movie frame dimensions changed".into()));}
+                let l=doc.layer_mut(layer).unwrap(); l.set_pixels(Some(image)); l.extra.movie=Some(movie);
+                Ok(Dirty::pixels(vec![layer]))
+            })?;
+        } else {
+            let source=PreviewSource::of(doc,layer); let transform=original.transform;
+            self.preview_revision+=1;
+            let preview=PixelPreview::new(layer,image,transform,PREVIEW_REVISION_BASE+self.preview_revision,&PreviewRequest::Movie{layer},source,PreviewTarget::Pixels{followed:None});
+            let s=self.sessions.get_mut(&id).unwrap();
+            record_preview(&mut s.lineage,&s.document,s.preview.as_ref(),Some(&preview)); s.preview=Some(preview);
+        }
+        Ok(())
     }
 
     pub fn import_gif(&mut self, id: Option<Uuid>, bytes: &[u8], name: &str, at: Option<Point>) -> Result<Uuid, CommandError> {

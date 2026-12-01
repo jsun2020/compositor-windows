@@ -126,7 +126,12 @@ export function LayersList() {
               onDrop={(e) => { e.preventDefault(); if (!drag) return; const zone = zoneFor(e, row); placeDropped(drag.id, targetFor(rows[index], zone), drag.copy || e.altKey); setDrag(null); setOver(null); }}
               onDragEnd={() => { endProjectLayerDrag(); setDrag(null); setOver(null); }}>
               {l.isGroup ? <button data-testid={`collapse-${l.id}`} className="disclosure" onClick={(e) => { e.stopPropagation(); s.toggleCollapsed(l.id); }}>{row.collapsed ? ">" : "v"}</button> : <span className="disclosure-space" />}
-              <input type="checkbox" aria-label={`Visible ${l.name}`} checked={l.visible} onClick={(e) => e.stopPropagation()} onChange={(e) => s.run({ type: "SetLayerVisible", id: l.id, visible: e.target.checked })} />
+              <input type="checkbox" aria-label={`Visible ${l.name}`} checked={l.visible && (!l.maskSourceId || doc?.layers.find(base=>base.id===l.maskSourceId)?.visible!==false)} onClick={(e) => e.stopPropagation()} onChange={(e) => {
+                const base=doc?.layers.find(b=>b.id===l.maskSourceId);
+                if(base && !base.visible && e.target.checked){
+                  s.run({type:"SetLayersVisible",ids:doc!.layers.filter(row=>row.id===base.id || row.maskSourceId===base.id).map(row=>row.id),visible:true});
+                }else s.run({type:"SetLayerVisible",id:l.id,visible:e.target.checked});
+              }} />
               {l.maskSourceId && <span className="clip-arrow" title="Clipped to the layer below">{">"}</span>}
               {/* "content", not "pixels": the latter's letters collide with the Transform inspector's
                   single-letter "X" field under Playwright's substring accessible-name matching

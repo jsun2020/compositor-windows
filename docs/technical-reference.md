@@ -7,6 +7,10 @@ A free, open-source Windows image editor ported from Compositor for macOS, built
 
 **The original v1 Windows port is complete in version 0.9.0.** It includes Phase 6 Liquify/Smudge, Phase 7 Camera Raw and Photoshop/camera RAW import, and the final Phase 3.5d sampling corrections. The original v1 scope and its acceptance evidence are linked below. Published 0.8.0 artifacts remain unchanged.
 
+## Mac 1.8.1 update — Windows 0.14.0
+
+Linked MOV/MP4 layers use project format 23. The Windows portable includes a local stdio MCP helper, disabled in the editor by default. [Movie transport, appearance and editor control](releases/0.14.0.md).
+
 ## Mac 1.6.15 update — Windows 0.13.0
 
 Layered PSD export supports 8-bit and 16-bit documents. Project format 21 stores editable Reduce Noise adjustments, and format 22 stores inside strokes on live shapes. The two lighting filters and Extract Depth use bundled models and run locally. See the [feature notes and same-photo comparison](releases/0.13.0.md).

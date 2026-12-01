@@ -15,7 +15,7 @@ export function TextPanel(){
   if(!edit)return null;const{style,range}=edit,index=Math.min(range.start,Math.max(0,style.content.length-1)),rgb=textColorAt(style,index);
   const set=(key:string,value:unknown)=>updateText({...style,[key]:value});
   const selected=()=>{const el=ref.current;if(el){const e=useEditor.getState().textEdit;if(e)useEditor.setState({textEdit:{...e,range:{start:el.selectionStart,end:el.selectionEnd}}});}};
-  const number=(label:string,key:"fontSize"|"tracking"|"leading",min:number,max:number)=> <label>{label}<input aria-label={label} type="number" min={min} max={max} value={style[key]} onChange={e=>{const n=e.currentTarget.valueAsNumber;if(Number.isFinite(n)&&n>=min&&n<=max)set(key,n);}}/></label>;
+  const number=(label:string,key:"fontSize"|"tracking"|"leading",min:number,max:number)=> <label>{label}<input aria-label={label} type="number" min={min} max={max} value={style[key]} onKeyDown={e=>{if(key==="fontSize" && e.key==="Enter" && !e.ctrlKey && !e.metaKey){e.preventDefault();ref.current?.focus();}}} onChange={e=>{const n=e.currentTarget.valueAsNumber;if(Number.isFinite(n)&&n>=min&&n<=max)set(key,n);}}/></label>;
   return <section className="adjust-panel authoring-panel" role="dialog" aria-label="Text" data-testid="text-panel">
     <div className="adjust-header">{edit.layer?"Edit Text":"New Text"}</div>
     <div className="adjust-body">

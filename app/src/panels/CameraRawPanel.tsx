@@ -1,3 +1,4 @@
+import {useAppearance} from "../state/appearance";
 import { useEffect,useRef,useId, useState,type ReactNode } from "react";
 import { curveSamples, insertPoint, movePoint, nearestPoint, removePoint } from "../tools/curves-editor";
 import { useEditor } from "../state/store";
@@ -15,19 +16,20 @@ function GradingWheel({name,wheel,disabled,onChange}:{name:string;wheel:CameraRa
     onPointerDown={e=>{if(e.button!==0||disabled)return;e.currentTarget.setPointerCapture(e.pointerId);pick(e);}} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))pick(e);}}>
     <defs><radialGradient id={gradient}><stop stopColor="white"/><stop offset="1" stopColor="white" stopOpacity="0"/></radialGradient></defs>
     {Array.from({length:72},(_,i)=>{const a=i*5*Math.PI/180,b=(i+1)*5*Math.PI/180;return <path key={i} d={`M64,64 L${64+Math.cos(a)*62},${64+Math.sin(a)*62} A62,62 0 0,1 ${64+Math.cos(b)*62},${64+Math.sin(b)*62} Z`} fill={`hsl(${i*5} 100% 50%)`}/>;})}
-    <circle cx="64" cy="64" r="62" fill={`url(#${gradient})`}/><circle cx={64+Math.cos(angle)*radius} cy={64+Math.sin(angle)*radius} r="4" fill="none" stroke="black" strokeWidth="3"/><circle cx={64+Math.cos(angle)*radius} cy={64+Math.sin(angle)*radius} r="4" fill="none" stroke="white"/>
+    <circle cx="64" cy="64" r="62" fill={`url(#${gradient})`}/><circle cx={64+Math.cos(angle)*radius} cy={64+Math.sin(angle)*radius} r="4" fill="none" stroke="black" strokeWidth="3"/><circle cx={64+Math.cos(angle)*radius} cy={64+Math.sin(angle)*radius} r="4" fill="none" stroke="var(--plot-ink)"/>
   </svg>;
 }
 function CameraRawScope(){
   const s=useEditor(),edit=s.adjustEdit!;const canvas=useRef<HTMLCanvasElement>(null);const [mode,setMode]=useState<"Histogram"|"Vectorscope">("Histogram");
   const [scope,setScope]=useState<ReturnType<NonNullable<typeof s.engine>["cameraRawScope"]>|null>(null);
+  const appearance=useAppearance();
   const settings=edit.params?.filter==="CameraRaw"?JSON.stringify(effectiveCameraRaw(edit.params.settings,edit.cameraRawBypass)):null;
   useEffect(()=>{setScope(null);if(!s.engine||!s.activeId||!settings)return;const timer=setTimeout(()=>{try{setScope(s.engine!.cameraRawScope(s.activeId!,edit.layerId,JSON.parse(settings)));}catch{setScope(null);}},150);return()=>clearTimeout(timer);},[s.engine,s.activeId,edit.layerId,settings]);
   useEffect(()=>{const c=canvas.current,ctx=c?.getContext("2d");if(!c||!ctx)return;ctx.clearRect(0,0,c.width,c.height);if(!scope)return;
     if(mode==="Histogram"){const peak=Math.max(...scope.red,...scope.green,...scope.blue);if(!peak)return;for(const [bins,color] of [[scope.red,"#f55"],[scope.green,"#5f5"],[scope.blue,"#58f"]] as const){ctx.strokeStyle=color;ctx.beginPath();bins.forEach((n,i)=>{const x=i*c.width/255,y=c.height-n/peak*c.height;i?ctx.lineTo(x,y):ctx.moveTo(x,y);});ctx.stroke();}}
-    else{const peak=Math.max(...scope.vectorscope);if(!peak)return;scope.vectorscope.forEach((n,i)=>{if(n<=0)return;ctx.fillStyle=`rgba(255,255,255,${.15+.85*n/peak})`;ctx.fillRect(i%64*c.width/64,(63-Math.floor(i/64))*c.height/64,c.width/64+1,c.height/64+1);});}
-  },[scope,mode]);
-  return <div><label>Scope<select aria-label="Scope" value={mode} onChange={e=>setMode(e.target.value as typeof mode)}><option>Histogram</option><option>Vectorscope</option></select></label><canvas ref={canvas} width={256} height={110} aria-label={mode==="Histogram"?"RGB histogram":"Vectorscope"} data-testid="camera-raw-scope" style={{width:"100%",background:"#222"}}/><small>{scope?"Graded pixels; bounded sampling, diagnostics excluded.":"Reading graded pixels…"}</small></div>;
+    else{const peak=Math.max(...scope.vectorscope);if(!peak)return;scope.vectorscope.forEach((n,i)=>{if(n<=0)return;ctx.fillStyle=`rgba(${appearance==="Light"?"35,40,45":"255,255,255"},${.15+.85*n/peak})`;ctx.fillRect(i%64*c.width/64,(63-Math.floor(i/64))*c.height/64,c.width/64+1,c.height/64+1);});}
+  },[scope,mode,appearance]);
+  return <div><label>Scope<select aria-label="Scope" value={mode} onChange={e=>setMode(e.target.value as typeof mode)}><option>Histogram</option><option>Vectorscope</option></select></label><canvas ref={canvas} width={256} height={110} aria-label={mode==="Histogram"?"RGB histogram":"Vectorscope"} data-testid="camera-raw-scope" style={{width:"100%",background:"var(--plot-bg)"}}/><small>{scope?"Graded pixels; bounded sampling, diagnostics excluded.":"Reading graded pixels…"}</small></div>;
 }
 function Numeric({name,value,min,max,step=1,onChange}:{name:string;value:number;min:number;max:number;step?:number;onChange(v:number):void}){
   return <span className="number-field"><span className="number-field-label">{name}</span>
@@ -73,13 +75,13 @@ export function CameraRawPanel(){
     </CameraRawGroup>
     <CameraRawGroup name="Curve">{numbers("CameraRawCurve","curve")}
       <label>Point Channel<select aria-label="Point Channel" value={channel} onChange={e=>{dragging.current=null;setChannel(e.target.value as typeof channel);}}>{["rgb","red","green","blue"].map(c=><option key={c} value={c}>{c.toUpperCase()}</option>)}</select></label>
-      <svg data-testid="camera-raw-curve" aria-label="Point curve" role="img" viewBox="0 0 256 256" width="256" height="256" style={{background:"#333",touchAction:"none"}}
+      <svg data-testid="camera-raw-curve" aria-label="Point curve" role="img" viewBox="0 0 256 256" width="256" height="256" style={{background:"var(--plot-bg)",touchAction:"none"}}
         onPointerDown={e=>{if(e.button!==0)return;const p=curvePosition(e);const hit=nearestPoint(points255,p,8);if(hit!==null)dragging.current=hit;else{const next=insertPoint(points255,p);if(next.length===points255.length)return;dragging.current=next.findIndex(q=>q.x===Math.round(p.x));setPoints(next);}e.currentTarget.setPointerCapture(e.pointerId);}}
         onPointerMove={e=>{if(dragging.current!==null&&e.currentTarget.hasPointerCapture(e.pointerId))setPoints(movePoint(points255,dragging.current,curvePosition(e)));}}
         onPointerUp={()=>{dragging.current=null;}} onPointerCancel={()=>{dragging.current=null;}}
         onContextMenu={e=>{e.preventDefault();const hit=nearestPoint(points255,curvePosition(e),8);if(hit!==null)setPoints(removePoint(points255,hit));dragging.current=null;}}>
-        <path d={curveSamples(points255).map((y,i)=>`${i?"L":"M"}${i},${255-y}`).join(" ")} fill="none" stroke="white"/>
-        {curvePoints.map((p,i)=><circle key={i} cx={p.x*256} cy={(1-p.y)*256} r="4" fill="white"/>)}</svg>
+        <path d={curveSamples(points255).map((y,i)=>`${i?"L":"M"}${i},${255-y}`).join(" ")} fill="none" stroke="var(--plot-ink)"/>
+        {curvePoints.map((p,i)=><circle key={i} cx={p.x*256} cy={(1-p.y)*256} r="4" fill="var(--plot-ink)"/>)}</svg>
       <button onClick={()=>set("curve",{...settings.curve,[channel]:linear()})}>Reset Point Curve</button>
     </CameraRawGroup>
     <CameraRawGroup name="Color Mixer">{families.map((name,i)=><fieldset key={name}><legend>{name}</legend>{(["hue","saturation","luminance"] as const).map(k=><Numeric key={k} name={`${name} ${caption(k)}`} value={settings.mixer[k][i]} min={-100} max={100} onChange={v=>{const values=[...settings.mixer[k]];values[i]=v;set("mixer",{...settings.mixer,[k]:values});}}/>)}</fieldset>)}</CameraRawGroup>

@@ -3,6 +3,8 @@ export interface RawInfo {decoder:string;width:number;height:number;make:string;
 export interface RawDevelopSettings {exposure:number;temperature:number;tint:number;tone:number;noiseReduction?:number;highlightRecovery?:boolean}
 
 export interface ShellBridge {
+  movieUrl(path:string):Promise<string>;
+  pickMovie():Promise<string|null>;
   importCmykFile?(path:string,profile:string|null):Promise<import("./native-cmyk").NativeCmyk|null>;
   listColorProfiles?():Promise<import("../canvas/color-proof").ColorProfile[]>;
   pickColorProfile?():Promise<string|null>;
@@ -28,9 +30,9 @@ export interface ShellBridge {
   existingFiles?(paths: string[]): Promise<string[]>;
   pickExportFile(suggested: string, ext: "png" | "jpg" | "pdf" | "exr" | "tif" | "gif" | "psd"): Promise<string | null>;
   readPackage(path: string): Promise<PackageFiles>;
-  writePackage(path: string, files: PackageFiles): Promise<void>;
+  writePackage(path: string, files: PackageFiles, exclusive?: boolean): Promise<void>;
   readFile(path: string): Promise<Uint8Array>;
-  writeFile(path: string, bytes: Uint8Array): Promise<void>;
+  writeFile(path: string, bytes: Uint8Array, exclusive?: boolean): Promise<void>;
   recentPackages(): Promise<string[]>;
   addRecentPackage(path: string): Promise<void>;
   onFileDrop(handler: (paths: string[], position: { x: number; y: number } | null) => void): () => void;

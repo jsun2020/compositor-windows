@@ -106,8 +106,13 @@ pub fn write_package_image(request: Request<'_>, pending: State<PendingWrites>) 
 }
 
 #[tauri::command]
-pub fn write_package_commit(token: String, pending: State<PendingWrites>) -> Result<(), String> {
+pub fn write_package_commit(token: String, exclusive: Option<bool>, pending: State<PendingWrites>) -> Result<(), String> {
     let (stage, final_path) = pending.0.lock().unwrap().remove(&token).ok_or_else(|| "Unknown save token.".to_string())?;
+    if exclusive == Some(true) {
+        let result=atomic::commit_new(&stage,&final_path);
+        if result.is_err(){atomic::abort(&stage);}
+        return result.map_err(|e|io(e,"Cannot create project copy at",&final_path));
+    }
     atomic::commit(&stage, &final_path).map_err(|e| io(e, "Cannot replace", &final_path))
 }
 

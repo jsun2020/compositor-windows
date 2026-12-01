@@ -43,3 +43,5 @@ pub mod fonts;
 pub mod native_images;
 
 pub mod color_profiles;
+
+pub mod editor_control;

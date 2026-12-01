@@ -1,3 +1,4 @@
+import {grid,saveGrid} from "../tools/layout-grid";
 import { extractDepth } from "../actions/depth";
 import { exportSelectedLayers } from "../actions/files";
 import { useEffect, useState } from "react";
@@ -38,6 +39,7 @@ export function commandMenus(s: ReturnType<typeof useEditor.getState>, recent: s
 
   return [
     { title: "File", items: [
+      {id:"settings",label:"Settings...",run:()=>s.openSheet({kind:"settings"}),enabled:!s.panelOwnsDocument()},
       { id: "keyboard-shortcuts", label: "Keyboard Shortcuts...",run:()=>s.openSheet({kind:"keyboardShortcuts"}),enabled:!s.panelOwnsDocument()},
       { id: "new", label: "New Canvas...", run: () => runAction("new"), enabled: !s.panelOwnsDocument() },
       { id: "open", label: "Open Project...", run: () => runAction("open") },
@@ -173,6 +175,8 @@ export function commandMenus(s: ReturnType<typeof useEditor.getState>, recent: s
       { id: "flip-v", label: "Flip Canvas Vertical", run: () => s.run({ type: "FlipCanvas", horizontal: false }), enabled: editable },
     ] },
     { title: "View", items: [
+      {id:"layout-grid",label:"Grid",checked:grid().visible,enabled:hasDoc,run:()=>{saveGrid({...grid(),visible:!grid().visible});s.invalidate();}},
+      {id:"grid-settings",label:"Grid Settings...",enabled:hasDoc&&!s.panelOwnsDocument(),run:()=>s.openSheet({kind:"gridSettings"})},
       {id:"color-proof",label:"CMYK Proof...",run:()=>s.openSheet({kind:"colorProof"}),enabled:!s.panelOwnsDocument()},
       {id:"fullscreen",label:s.canvasOnly?"Exit Fullscreen":"Toggle Fullscreen",checked:s.canvasOnly,run:()=>runAction("fullscreen"),enabled:hasDoc},
       {id:"navigator",label:s.showsNavigator?"Hide Navigator":"Show Navigator",checked:s.showsNavigator,run:()=>useEditor.setState({showsNavigator:!s.showsNavigator}),enabled:hasDoc},

@@ -9,6 +9,7 @@ use uuid::Uuid;
 pub enum PreviewRequest {
     /// A prepared worker result installed with `Engine::keep_job_preview`.
     ContentFill { #[serde(with="ids::upper")] layer: Uuid },
+    Movie { #[serde(with="ids::upper")] layer: Uuid },
     Text { #[serde(with="ids::upper")] layer: Uuid },
     Shape { #[serde(with="ids::upper")] layer:Uuid,draft:LayerTransform },
     Adjustment { #[serde(with = "ids::upper")] layer: Uuid, adjustment: LayerAdjustment },
@@ -27,7 +28,7 @@ pub enum PreviewRequest {
 
 impl PreviewRequest {
     pub fn layer(&self) -> Uuid {
-        match self { PreviewRequest::CameraRawView{layer,..}|PreviewRequest::Shape{layer,..}|PreviewRequest::Text {layer}|PreviewRequest::ContentFill { layer } | PreviewRequest::Adjustment { layer, .. } | PreviewRequest::DragAdjustment { layer, .. } | PreviewRequest::Filter { layer, .. } | PreviewRequest::Gradient { layer, .. } => *layer }
+        match self { PreviewRequest::CameraRawView{layer,..}|PreviewRequest::Shape{layer,..}|PreviewRequest::Movie{layer}|PreviewRequest::Text {layer}|PreviewRequest::ContentFill { layer } | PreviewRequest::Adjustment { layer, .. } | PreviewRequest::DragAdjustment { layer, .. } | PreviewRequest::Filter { layer, .. } | PreviewRequest::Gradient { layer, .. } => *layer }
     }
     /// Whether two requests compute the same pixels: the same layer and settings at the same
     /// effective limit (a Grain drag and a settled Grain are both full size).
@@ -165,7 +166,7 @@ pub const PATCH_LIMIT: u64 = 1 << 19;
 /// looks coarse.
 pub fn preview_limit(request: &PreviewRequest) -> u32 {
     match request {
-        PreviewRequest::Text{..}|PreviewRequest::ContentFill { .. } => u32::MAX,
+        PreviewRequest::Movie{..}|PreviewRequest::Text{..}|PreviewRequest::ContentFill { .. } => u32::MAX,
         PreviewRequest::Shape{..}=>1536,
         PreviewRequest::Adjustment { adjustment, .. } => if matches!(adjustment.kind, AdjustmentKind::Grain | AdjustmentKind::AddNoise) { u32::MAX } else { COLOUR_PREVIEW_LIMIT },
         PreviewRequest::DragAdjustment { adjustment, .. } => if matches!(adjustment.kind, AdjustmentKind::Grain | AdjustmentKind::AddNoise) { u32::MAX } else { COLOUR_DRAG_LIMIT },
@@ -228,7 +229,7 @@ pub(crate) fn compute_preview_with_previous(doc: &Document, clips: &SelectionCli
     let (source, factor) = reduced(raster, limit);
     let made_from = PreviewSource::of(doc, layer.id);
     match request {
-        PreviewRequest::Shape{..}|PreviewRequest::Text{..}|PreviewRequest::ContentFill { .. } => None,
+        PreviewRequest::Shape{..}|PreviewRequest::Movie{..}|PreviewRequest::Text{..}|PreviewRequest::ContentFill { .. } => None,
         PreviewRequest::Adjustment { adjustment, .. } | PreviewRequest::DragAdjustment { adjustment, .. } => {
             if !adjustment.is_valid() { return None; }
             let coverage = ops::adjust::edit_coverage(doc, clips, &layer.transform, source.width, source.height).ok()?;

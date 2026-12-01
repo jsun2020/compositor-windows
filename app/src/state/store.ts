@@ -27,7 +27,7 @@ export type Tool = "move" | "hand" | "zoom" | "crop" | "marquee" | "lasso" | "wa
 export type CropRatio = "Free" | "Canvas" | "1:1" | "4:3" | "16:9" | "2.39:1" | "3:4" | "9:16" | string;
 /** Select > Expand / Contract / Feather ask for an amount (`SelectionAmountSheet`, LassoControls.swift:180-236). */
 export type SelectionAmountOperation = "Expand" | "Contract" | "Feather";
-export type Sheet = null | { kind: "new" } | { kind: "canvasSize" } | { kind: "imageSize" } | { kind: "jpeg" } | {kind:"rawDevelop"} | {kind:"importReport"}
+export type Sheet = null | {kind:"gridSettings"} | {kind:"settings"} | { kind: "new" } | { kind: "canvasSize" } | { kind: "imageSize" } | { kind: "jpeg" } | {kind:"rawDevelop"} | {kind:"importReport"}
   | { kind: "selectionAmount"; operation: SelectionAmountOperation } | { kind: "closeProject" } | { kind: "searchCommands" } | { kind: "exportAs" } | {kind:"colorProof"} | {kind:"keyboardShortcuts"} | {kind:"lighting"; effect:"rim"|"volume"};
 
 /** The selection tools' settings, kept per app session as the Mac keeps them per session

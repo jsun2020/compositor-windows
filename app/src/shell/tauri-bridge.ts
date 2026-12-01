@@ -1,12 +1,14 @@
 import {parseNativeCmyk} from "./native-cmyk";
 import {parseNativeImages} from "./native-images";
-import { invoke } from "@tauri-apps/api/core";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import type { PackageFiles } from "../engine/types";
 import { baseName, type ShellBridge, type RawInfo,type RawDevelopSettings } from "./bridge";
 
 export class TauriBridge implements ShellBridge {
+  async movieUrl(path:string) { return convertFileSrc(await invoke<string>("allow_movie",{path})); }
+  async pickMovie() { const file=await open({multiple:false,filters:[{name:"Video",extensions:["mov","mp4"]}]});return typeof file==="string"?file:null; }
   async importCmykFile(path:string,profile:string|null){return parseNativeCmyk(await invoke<ArrayBuffer>("import_cmyk_file",{path,profile}));}
   listColorProfiles():Promise<import("../canvas/color-proof").ColorProfile[]> {return invoke("list_color_profiles");}
   async pickColorProfile():Promise<string|null> {const path=await open({multiple:false,filters:[{name:"CMYK ICC profile",extensions:["icc","icm"]}]});return typeof path==="string"?path:null;}
@@ -44,7 +46,7 @@ export class TauriBridge implements ShellBridge {
   async pickImportFolder():Promise<string|null> {const path=await open({directory:true,multiple:false});return typeof path==="string"?path:null;}
   expandImportPaths(paths:string[]):Promise<{paths:string[];errors:string[]}>{return invoke("expand_import_paths",{paths});}
   async pickImportImages(): Promise<string[]> {
-    const picked = await open({ multiple: true, filters: [{ name: "Images, Photoshop and Camera RAW", extensions: ["png", "gif", "pdf", "heic", "heif", "hif", "jpg", "jpeg", "tif", "tiff", "exr", "hdr", "webp", "bmp", "psd", "psb", "dng", "cr2", "cr3", "crw", "nef", "nrw", "arw", "srf", "sr2", "raf", "rw2", "orf", "pef", "ptx", "raw", "rwl", "srw", "3fr", "fff", "iiq", "kdc", "dcr", "mos", "mef", "erf", "x3f"] }] });
+    const picked = await open({ multiple: true, filters: [{ name: "Images, video, Photoshop and Camera RAW", extensions: ["mov","mp4","png", "gif", "pdf", "heic", "heif", "hif", "jpg", "jpeg", "tif", "tiff", "exr", "hdr", "webp", "bmp", "psd", "psb", "dng", "cr2", "cr3", "crw", "nef", "nrw", "arw", "srf", "sr2", "raf", "rw2", "orf", "pef", "ptx", "raw", "rwl", "srw", "3fr", "fff", "iiq", "kdc", "dcr", "mos", "mef", "erf", "x3f"] }] });
     return Array.isArray(picked) ? picked : picked ? [picked] : [];
   }
   async pickExportFolder(): Promise<string | null> {
@@ -64,18 +66,18 @@ export class TauriBridge implements ShellBridge {
     }
     return { manifest: header.manifest, images };
   }
-  async writePackage(path: string, files: PackageFiles): Promise<void> {
+  async writePackage(path: string, files: PackageFiles, exclusive?: boolean): Promise<void> {
     const token = await invoke<string>("write_package_begin", { path });
     try {
       await invoke("write_package_manifest", { token, manifest: files.manifest });
       for (const image of files.images) {
         await invoke("write_package_image", image.bytes, { headers: { token, name: encodeURIComponent(image.name) } });
       }
-      await invoke("write_package_commit", { token });
+      await invoke("write_package_commit", { token, exclusive });
     } catch (e) { await invoke("write_package_abort", { token }); throw e; }
   }
   async readFile(path: string): Promise<Uint8Array> { return new Uint8Array(await invoke<ArrayBuffer>("read_file", { path })); }
-  async writeFile(path: string, bytes: Uint8Array): Promise<void> { await invoke("write_file", bytes, { headers: { path: encodeURIComponent(path) } }); }
+  async writeFile(path: string, bytes: Uint8Array, exclusive?: boolean): Promise<void> { await invoke("write_file", bytes, { headers: { path: encodeURIComponent(path), ...(exclusive ? {exclusive:"true"} : {}) } }); }
   recentPackages(): Promise<string[]> { return invoke<string[]>("recent_packages"); }
   async addRecentPackage(path: string): Promise<void> { await invoke("add_recent_package", { path }); }
   onFileDrop(handler: (paths: string[], position: { x: number; y: number } | null) => void): () => void {

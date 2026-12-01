@@ -4,11 +4,13 @@ import { LEVELS_CHANNELS } from "../tools/levels-tools";
 import { curveSamples, insertPoint, movePoint, nearestPoint, removePoint } from "../tools/curves-editor";
 import type { CurvePoint, LevelsChannel } from "../engine/types";
 
+import {useAppearance} from "../state/appearance";
 const SIZE = 256;
 
 export function CurvesPanel() {
   const s = useEditor();
   const edit = s.adjustEdit!;
+  const appearance = useAppearance();
   const settings = edit.adjustment!.curves;
   const index = LEVELS_CHANNELS.indexOf(settings.channel);
   const points = settings.channels[index];
@@ -25,12 +27,19 @@ export function CurvesPanel() {
     const element = canvas.current; if (!element) return;
     const ctx = element.getContext("2d")!;
     ctx.clearRect(0, 0, SIZE, SIZE);
-    ctx.strokeStyle = "#3a3a3a"; ctx.beginPath(); ctx.moveTo(0, SIZE); ctx.lineTo(SIZE, 0); ctx.stroke();
-    ctx.strokeStyle = "#e0e0e0"; ctx.beginPath();
-    curveSamples(points, SIZE).forEach((y, x) => (x === 0 ? ctx.moveTo(x, SIZE - y) : ctx.lineTo(x, SIZE - y)));
-    ctx.stroke();
-    points.forEach((p, i) => { ctx.fillStyle = i === selectedIndex ? "#4da3ff" : "#e0e0e0"; ctx.fillRect(p.x - 3, SIZE - p.y - 3, 6, 6); });
-  }, [points, selectedIndex]);
+    const style = getComputedStyle(element);
+    const ink = (key:string) => style.getPropertyValue(key).trim();
+    const colors = ["--plot-ink","--curve-r","--curve-g","--curve-b"].map(ink);
+    ctx.strokeStyle = ink("--plot-grid"); ctx.beginPath(); ctx.moveTo(0,SIZE); ctx.lineTo(SIZE,0); ctx.stroke();
+    function plot(curve:CurvePoint[], color:string) {
+      ctx.strokeStyle=color; ctx.beginPath();
+      curveSamples(curve,SIZE).forEach((y,x)=>x ? ctx.lineTo(x,SIZE-y) : ctx.moveTo(x,SIZE-y));
+      ctx.stroke();
+    }
+    if (index===0) settings.channels.slice(1).forEach((curve,i)=>{if(curve.some(p=>p.x!==p.y))plot(curve,colors[i+1]);});
+    plot(points,colors[index]);
+    points.forEach((p,i)=>{ctx.fillStyle=i===selectedIndex?"#448ad0":colors[index];ctx.fillRect(p.x-3,SIZE-p.y-3,6,6);});
+  },[settings,index,points,selectedIndex,appearance]);
   const pointAt = (e: React.PointerEvent | React.MouseEvent): CurvePoint => {
     const r = canvas.current!.getBoundingClientRect();
     return { x: ((e.clientX - r.left) / r.width) * 255, y: 255 - ((e.clientY - r.top) / r.height) * 255 };
@@ -44,7 +53,7 @@ export function CurvesPanel() {
       <label>Channel <select data-testid="curves-channel" value={settings.channel} onChange={(e) => s.updateAdjust({ adjustment: { ...edit.adjustment!, curves: { ...settings, channel: e.target.value as LevelsChannel } } })}>
         {LEVELS_CHANNELS.map((c) => <option key={c} value={c}>{c}</option>)}
       </select></label>
-      <canvas data-testid="curves-editor" ref={canvas} width={SIZE} height={SIZE} className="curves"
+      <canvas data-testid="curves-editor" ref={canvas} width={SIZE} height={SIZE} className="curves" data-channel={settings.channel}
         onPointerDown={(e) => {
           const at = pointAt(e);
           const hit = nearestPoint(points, at, 8);
@@ -63,6 +72,7 @@ export function CurvesPanel() {
         onPointerMove={(e) => { if (dragging) setPoints(movePoint(points, selectedIndex, pointAt(e))); }}
         onPointerUp={() => setDragging(false)}
         onContextMenu={(e) => { e.preventDefault(); const hit = nearestPoint(points, pointAt(e), 8); if (hit !== null) { setPoints(removePoint(points, hit)); setSelected(0); } }} />
+      <button onClick={()=>{const linear=()=>[{x:0,y:0},{x:255,y:255}];s.updateAdjust({adjustment:{...edit.adjustment!,curves:{...settings,channels:settings.channels.map((c,i)=>index===0||i===index?linear():c)}}});setSelected(0);}}>{index===0?"Reset all curves":"Reset channel"}</button>
       <label>Input <input aria-label="Input" data-testid="curves-point-x" type="number" value={Math.round(points[selectedIndex].x)}
         onChange={(e) => setPoints(movePoint(points, selectedIndex, { x: Number(e.target.value), y: points[selectedIndex].y }))} /></label>
       <label>Output <input aria-label="Output" data-testid="curves-point-y" type="number" value={Math.round(points[selectedIndex].y)}

@@ -64,10 +64,13 @@ export function GifTimeline(){
   return <section className="gif-timeline" aria-label="Animation timeline">
     <div className="gif-controls">
       <button disabled={disabled||timeline.frames.length<2} onClick={()=>setPlaying(!playing)}>{playing?"Pause animation":"Play animation"}</button>
+      <button disabled={disabled||selected===0} aria-label="First frame" onClick={()=>select(0)}>|◀</button>
       <button disabled={disabled||selected===0} aria-label="Previous frame" onClick={()=>select(selected-1)}>◀</button>
       <label>Frame <input aria-label="Animation frame" type="number" min={1} max={timeline.frames.length} value={selected+1} disabled={disabled} onChange={e=>select(Number(e.target.value)-1)}/></label><span>/ {timeline.frames.length}</span>
       <button disabled={disabled||selected===timeline.frames.length-1} aria-label="Next frame" onClick={()=>select(selected+1)}>▶</button>
-      <label>Timing <select aria-label="Animation timing" value={timeline.timing.mode} disabled={disabled} onChange={e=>setTiming({...timeline.timing,mode:e.target.value as GifTiming["mode"]})}><option>Frame delay</option><option>Same for all</option></select></label>
+      <button disabled={disabled||selected===timeline.frames.length-1} aria-label="Last frame" onClick={()=>select(timeline.frames.length-1)}>▶|</button>
+      <input type="range" aria-label="Scrub animation" min={1} max={timeline.frames.length} value={selected+1} disabled={disabled} onChange={e=>select(Number(e.target.value)-1)}/>
+      <label>Timing <select aria-label="Animation timing" value={timeline.timing.mode} disabled={disabled} onChange={e=>setTiming({...timeline.timing,mode:e.target.value as GifTiming["mode"]})}><option value="Frame delay">Original delay</option><option>Same for all</option></select></label>
       <label>Delay <input aria-label="Frame delay" type="number" min={20} max={655350} value={delay} disabled={disabled} onChange={e=>setDelay(e.target.value)} onBlur={commitDelay} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();commitDelay();}}}/> ms</label>
       <label>Preview speed <select aria-label="Animation preview speed" value={speed} onChange={e=>setSpeed(Number(e.target.value))}>{[.25,.5,1,1.5,2,4].map(v=><option key={v} value={v}>{v}×</option>)}</select></label>
       <button disabled={disabled||timeline.frames.length>=4096} onClick={()=>edit({type:"Duplicate",index:timeline.selectedFrameIndex})}>Duplicate frame</button>

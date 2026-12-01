@@ -40,8 +40,12 @@ impl BrushSpec {
         }
         Ok(())
     }
+    fn feather(&self) -> f64 {
+        if matches!(self.operation, BrushOperation::Paint) && !self.erasing { (1.0 - self.hardness).powi(2) } else { 0.0 }
+    }
+    fn tip_diameter(&self) -> f64 { self.diameter * (1.0 + 0.35 * self.feather()) }
     fn bounds(&self, doc: &Document) -> Option<Rect> {
-        let r = self.diameter / 2.0;
+        let r = self.tip_diameter() / 2.0;
         let x = self.points.iter().map(|p| p.x).fold(f64::INFINITY, f64::min).floor() - r - 1.0;
         let y = self.points.iter().map(|p| p.y).fold(f64::INFINITY, f64::min).floor() - r - 1.0;
         let right = (self.points.iter().map(|p| p.x).fold(f64::NEG_INFINITY, f64::max).ceil() + r + 1.0).min(doc.width as f64);
@@ -100,7 +104,7 @@ pub fn coverage(spec: &BrushSpec, doc: &Document, clips: &SelectionClips, transf
     let bottom=c.iter().map(|p|p.y).fold(f64::NEG_INFINITY,f64::max).ceil().max(0.0).min(h as f64) as u32;
     let rect=PixelRect{x,y,width:right.saturating_sub(x),height:bottom.saturating_sub(y)};
     let mut out=vec![0.0f32;rect.width as usize*rect.height as usize];
-    let spacing=(spec.diameter*if spec.hardness>=1.0{0.015}else{0.025}).max(0.25);
+    let spacing=(spec.tip_diameter()*if spec.hardness>=1.0{0.015}else{0.025 + 0.135 * spec.feather()}).max(0.25);
     let path=curved_path(&spec.points,&spec.pressures);
     let mut dabs=vec![path[0]]; let mut next=spacing;
     for pair in path.windows(2) {
@@ -111,7 +115,7 @@ pub fn coverage(spec: &BrushSpec, doc: &Document, clips: &SelectionClips, transf
     }
     for (dab,pressure) in dabs {
         let strength=if spec.pressure_opacity {pressure as f32}else{1.};if strength<=0. {continue;}
-        let radius=spec.diameter/2.*if spec.pressure_size {pressure.max((1./spec.diameter).min(1.))}else{1.};
+        let radius=spec.tip_diameter()/2.*if spec.pressure_size {pressure.max((1./spec.diameter).min(1.))}else{1.};
         let corners=[Point{x:dab.x-radius-1.0,y:dab.y-radius-1.0},Point{x:dab.x+radius+1.0,y:dab.y-radius-1.0},Point{x:dab.x+radius+1.0,y:dab.y+radius+1.0},Point{x:dab.x-radius-1.0,y:dab.y+radius+1.0}].map(|p|inverse.apply(p));
         let x0=corners.iter().map(|p|p.x).fold(f64::INFINITY,f64::min).floor().max(x as f64) as u32;
         let y0=corners.iter().map(|p|p.y).fold(f64::INFINITY,f64::min).floor().max(y as f64) as u32;

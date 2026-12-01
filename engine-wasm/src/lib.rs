@@ -497,6 +497,15 @@ impl WasmEngine {
     pub fn revert(&mut self, doc: &str) -> Result<String, JsError> {
         serde_json::to_string(&self.engine.revert(parse_id(doc)?).map_err(js_err)?).map_err(js_err)
     }
+    pub fn import_movie(&mut self, doc: Option<String>, bytes:&[u8], w:u32, h:u32, name:&str, link:&str, x:Option<f64>, y:Option<f64>) -> Result<String,JsError> {
+        let movie=serde_json::from_str(link).map_err(js_err)?;
+        let image=movie_raster(bytes,w,h)?;
+        let id=doc.as_deref().map(parse_id).transpose()?;
+        self.engine.import_movie(id,image,name,movie,x.zip(y).map(|(x,y)|Point{x,y})).map(|id|ids::upper_string(&id)).map_err(js_err)
+    }
+    pub fn movie_frame(&mut self, doc:&str, layer:&str, bytes:&[u8], w:u32,h:u32,link:&str,commit:bool) -> Result<(),JsError> {
+        self.engine.movie_frame(parse_id(doc)?,parse_id(layer)?,movie_raster(bytes,w,h)?,serde_json::from_str(link).map_err(js_err)?,commit).map_err(js_err)
+    }
     pub fn import_image(&mut self, doc: Option<String>, bytes: &[u8], name: &str, x: Option<f64>, y: Option<f64>) -> Result<String, JsError> {
         let id = match doc { Some(d) => Some(parse_id(&d)?), None => None };
         let at = match (x, y) { (Some(x), Some(y)) => Some(Point { x, y }), _ => None };
@@ -755,4 +764,10 @@ impl WasmEngine {
         let (start, end) = compositor_engine::spatial_span(near as i64, far as i64, canvas as i64, cell, pad);
         vec![start as f64, end as f64]
     }
+}
+
+fn movie_raster(bytes:&[u8],w:u32,h:u32)->Result<compositor_engine::Raster,JsError>{
+    let n=u64::from(w)*u64::from(h);
+    if n==0 || w>30000 || h>30000 || n>compositor_engine::MAX_PIXELS || n*4!=bytes.len() as u64 {return Err(JsError::new("Invalid movie frame size"));}
+    Ok(compositor_engine::Raster::from_straight(w,h,bytes))
 }

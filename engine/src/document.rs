@@ -12,6 +12,7 @@ pub struct Mask {
 /// Fields owned by later phases, carried through untouched.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct LayerExtra {
+    pub movie: Option<crate::MovieLink>,
     pub gif: Option<crate::animation::GifAnimation>,
     pub adjustment: Option<LayerAdjustment>,
     pub shape: Option<serde_json::Value>,
@@ -63,6 +64,7 @@ impl Layer {
     pub fn set_pixels(&mut self, pixels: Option<Raster>) {
         self.pixels = pixels;
         self.pixels_revision += 1;
+        self.extra.movie = None;
         self.extra.shape = None;
         self.extra.text = None;
     }
@@ -82,6 +84,7 @@ impl Layer {
         }
         r.mask_source_id = self.mask_source_id;
         r.adjustment = self.extra.adjustment.clone();
+        r.movie = self.extra.movie.clone();
         r.gif = self.extra.gif.as_ref().map(|g| g.record(&self.id));
         r.shape = self.extra.shape.clone();
         r.effects = self.extra.effects.clone();
@@ -97,7 +100,7 @@ impl Layer {
             mask: mask.map(|pixels| Mask { pixels, enabled: record.mask_enabled.unwrap_or(true),
                 placement: record.mask_placement, linked: record.mask_linked }),
             mask_source_id: record.mask_source_id,
-            extra: LayerExtra { gif: None, adjustment: record.adjustment.clone(), shape: record.shape.clone(),
+            extra: LayerExtra { movie: record.movie.clone(), gif: None, adjustment: record.adjustment.clone(), shape: record.shape.clone(),
                 effects: record.effects.clone(), text: record.text.clone(), unknown: record.unknown.clone() },
             mask_revision: 1,
         }
@@ -153,6 +156,7 @@ impl Document {
             if ["lineStyle","lineCap"].iter().any(|k|shape.get(k).is_some_and(|v|!v.is_null())) {m.version=m.version.max(15);}
         }
         for adjustment in self.layers.iter().filter_map(|l|l.extra.adjustment.as_ref()) {m.version=m.version.max(adjustment.minimum_version());}
+        if self.layers.iter().any(|l| l.extra.movie.is_some()) { m.version=23; }
         if self.layers.iter().any(|l| l.extra.gif.is_some()) { m.version = m.version.max(17); }
         m.resolution = Some(self.resolution);
         m.guides = if self.guides.is_empty() { None } else { Some(self.guides.clone()) };

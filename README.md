@@ -79,7 +79,7 @@ Use it alongside your existing workflow. Complex Photoshop documents and Mac/Win
 
 ## What's new, and what's next?
 
-**Windows 0.13.0** adds layered PSD export, individual layer PNGs, editable Reduce Noise, inside strokes and local depth-aware lighting from the Mac 1.6.15 series. [Read the feature and compatibility notes](docs/releases/0.13.0.md).
+**Windows 0.14.0** brings the Mac 1.8.1 movie workflow to Windows. Drop in a video, scrub to a shot and grab it as a layer. Switch between light and dark workspaces, or connect a local AI client to edit the same canvas. [See what’s new and how to connect](docs/releases/0.14.0.md).
 
 Found a rough edge or have an idea? **[Open an issue](https://github.com/jsun2020/compositor-windows/issues)** with what you were doing, your app version and, when useful, a small example you can share.
 

@@ -10,7 +10,7 @@ pub const MANIFEST_FORMAT: &str = "com.compositor.project";
 /// font runs (ProjectStore.swift:209-213); every save writes 11, as the Mac's does.
 pub const CURRENT_VERSION: u32 = 11;
 // Deep PNG/EXR, shape styles, filter adjustment layers and GIF timelines through v17.
-pub const MAX_READ_VERSION: u32 = 22;
+pub const MAX_READ_VERSION: u32 = 23;
 pub const MAX_GUIDES: usize = 1_000;
 pub const MAX_SIDE: i64 = 30_000;
 pub const MAX_PIXELS: u64 = 100_000_000;
@@ -64,8 +64,27 @@ pub struct Guide {
     #[serde(with = "crate::adjust::settings::mac_number")] pub position: f64,
 }
 
+/// macOS bookmarks are opaque on Windows. Keep the original bookmark when relinking a poster.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MovieLink {
+    pub bookmark: String,
+    pub duration: f64,
+    pub seconds: f64,
+    #[serde(default, skip_serializing_if="Option::is_none")]
+    pub windows_path: Option<String>,
+}
+impl MovieLink {
+    pub fn valid(&self) -> bool {
+        self.duration.is_finite() && self.duration > 0.0 && (0.0..=self.duration).contains(&self.seconds)
+            && self.bookmark.len() <= 1024*1024
+            && self.windows_path.as_ref().is_none_or(|p| !p.is_empty() && p.len()<=32767 && !p.contains(char::from(0)))
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct LayerRecord {
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub movie: Option<MovieLink>,
     #[serde(default, skip_serializing_if = "Option::is_none")] pub gif: Option<crate::animation::GifRecord>,
     #[serde(with = "ids::upper")] pub id: Uuid,
     pub name: String,
@@ -153,7 +172,7 @@ mod adjustment_file {
 
 impl LayerRecord {
     pub fn new(id: Uuid, name: &str, transform: LayerTransform, image_file: Option<String>) -> Self {
-        LayerRecord { gif: None, id, name: name.to_string(), is_visible: true, transform, image_file, parent_id: None,
+        LayerRecord { movie:None, gif: None, id, name: name.to_string(), is_visible: true, transform, image_file, parent_id: None,
             is_group: None, opacity: None, blend_mode: None, mask_file: None, mask_enabled: None,
             mask_source_id: None, adjustment: None, mask_placement: None, mask_linked: None, shape: None,
             effects: None, text: None, unknown: Map::new() }
@@ -222,6 +241,11 @@ impl Manifest {
             return Err(TooLarge);
         }
         for layer in &self.layers {
+            if let Some(movie) = &layer.movie {
+                if self.version < 23 || !movie.valid() || layer.image_file.is_none() || layer.is_group() || layer.gif.is_some() || layer.adjustment.is_some() {
+                    return Err(Invalid);
+                }
+            }
             if let Some(gif) = &layer.gif {
                 if self.version < 17 || !gif.valid(&layer.id) || layer.is_group() || layer.adjustment.is_some()
                     || layer.text.is_some() || layer.shape.is_some() || layer.image_file.as_deref() != Some(&LayerRecord::image_filename(&layer.id)) { return Err(Invalid); }

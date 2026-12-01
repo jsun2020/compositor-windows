@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useEditor } from "../state/store";
+import {useAppearance} from "../state/appearance";
 import { LEVELS_CHANNELS, clampRange, histogramScale } from "../tools/levels-tools";
 import type { LevelRange, LevelsAuto, LevelsChannel } from "../engine/types";
 
@@ -8,6 +9,7 @@ const FIELDS: [keyof LevelRange, string][] = [["black", "Black point"], ["gamma"
 export function LevelsPanel() {
   const s = useEditor();
   const edit = s.adjustEdit!;
+  const appearance=useAppearance();
   const settings = edit.adjustment!.levels;
   const channel = settings.channel;
   const index = LEVELS_CHANNELS.indexOf(channel);
@@ -18,12 +20,12 @@ export function LevelsPanel() {
     const ctx = element.getContext("2d")!;
     const scale = histogramScale(bins);
     ctx.clearRect(0, 0, element.width, element.height);
-    ctx.fillStyle = "#8a8a8a";
+    ctx.fillStyle = appearance==="Light" ? "#46505d" : "#8a8a8a";
     for (let i = 0; i < 256; i++) {
       const h = scale > 0 ? Math.min(1, bins[i] / scale) * element.height : 0;
       ctx.fillRect((i * element.width) / 256, element.height - h, Math.ceil(element.width / 256), h);
     }
-  }, [edit.histogram, index]);
+  }, [edit.histogram, index,appearance]);
   const update = (patch: Partial<LevelRange>) => {
     const ranges = settings.ranges.map((r, i) => (i === index ? clampRange({ ...r, ...patch }) : r));
     s.updateAdjust({ adjustment: { ...edit.adjustment!, levels: { ...settings, ranges } } });
