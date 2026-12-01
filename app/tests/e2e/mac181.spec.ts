@@ -23,6 +23,13 @@ test("linked movie scrubs to a different frame, saves a poster and grabs an inde
   await expect(transport).toHaveCount(0);
   const layers=await page.evaluate(()=>{const s=(window as any).__compositor.store.getState();return s.documents[s.activeId].layers.map((l:any)=>!!l.movie);});
   expect(layers).toContain(true);expect(layers.at(-1)).toBe(false);
+  const replacement=[...readFileSync("app/tests/fixtures/movies/replacement.mp4")];
+  await page.evaluate(b=>{const a=(window as any).__compositor,s=a.store.getState();s.undo();
+    a.bridge.seedFile("C:/media/replacement.mp4",new Uint8Array(b));a.bridge.setNextPick("C:/media/replacement.mp4");},replacement);
+  await page.getByRole("button",{name:"Locate movie…"}).click();
+  await expect.poll(()=>page.evaluate(()=>{const s=(window as any).__compositor.store.getState(),d=s.documents[s.activeId];
+    const l=d.layers.find((item:any)=>item.movie);return [l.pixelsWidth,l.pixelsHeight,l.transform.size,l.movie.seconds,l.movie.windowsPath];}))
+    .toEqual([48,32,[64,48],0,"C:/media/replacement.mp4"]);
 });
 
 test("appearance follows the system, persists, and AI control is opt-in", async({page})=>{

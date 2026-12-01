@@ -26,11 +26,11 @@ function Transport({doc, layer, link}: {doc:string; layer:string; link:MovieLink
     const s = state(), d = s.documents[doc];
     return alive.current && !s.busy && !s.working && !s.sheet && !s.panelOwnsDocument() && s.activeId === doc && d?.activeLayerId === layer && !!d.layers.find(l => l.id === layer)?.movie;
   };
-  function show(v:MoviePlayer, path:string, commit:boolean) {
+  function show(v:MoviePlayer, path:string, commit:boolean, relink=false) {
     if (!current()) return;
     const s = state();
     s.engine!.movieFrame(doc,layer,framePixels(v,commit ? Infinity : 960),
-      {...link,windowsPath:path,duration:v.duration,seconds:v.currentTime},commit);
+      {...link,bookmark:relink?"":link.bookmark,windowsPath:path,duration:v.duration,seconds:v.currentTime},commit);
     preview.current = !commit;
     if (commit) s.refresh(doc); else s.invalidate();
     setTime(v.currentTime);
@@ -82,9 +82,9 @@ function Transport({doc, layer, link}: {doc:string; layer:string; link:MovieLink
         video = player.current = opened;
         video.dataset.path = path;
       }
-      await seekMovie(video,at);
+      await seekMovie(video,mode==="locate"?0:at);
       if (!live()) return;
-      if (mode !== "play") { show(video,path,mode!=="preview"); return; }
+      if (mode !== "play") { show(video,path,mode!=="preview",mode==="locate"); return; }
       video.muted=muted;
       await video.play();
       if (!live()) { video.pause(); return; }

@@ -16,7 +16,13 @@ fn one_stroke_caps_opacity_and_allocates_only_its_footprint(){
 #[test]
 fn eraser_selection_and_soft_tip_are_bounded(){
     let(mut e,doc,id)=setup();let mut s=stroke(vec![p(32.0,32.0)]);s.diameter=30.0;s.opacity=1.0;s.hardness=0.0;paint(&mut e,doc,id,false,s.clone());
-    let before=image(&e,doc);assert!(before.pixel(32,32)[3]>before.pixel(42,32)[3]);assert_eq!(before.pixel(48,32),[0;4]);
+    let before=image(&e,doc);assert!(before.pixel(32,32)[3]>before.pixel(42,32)[3]);// Mac 1.7.2 extends a zero-hardness paint dab to 1.35 × its nominal radius.
+    // The normalized Gaussian at the center of (48,32) is 30/255; (52,32) lies outside.
+    assert_eq!(before.pixel(48,32),[30,0,0,30]);
+    assert_eq!(before.pixel(52,32),[0;4]);
+    let mut eraser=s.clone();eraser.erasing=true;paint(&mut e,doc,id,false,eraser);
+    assert_eq!(image(&e,doc).pixel(48,32),before.pixel(48,32));
+    e.undo(doc).unwrap();
     select(&mut e,doc,30.0,30.0,4.0,4.0);s.erasing=true;s.hardness=1.0;paint(&mut e,doc,id,false,s);
     let erased=image(&e,doc);assert_eq!(erased.pixel(32,32),[0;4]);assert_eq!(erased.pixel(35,32),before.pixel(35,32));
     e.undo(doc).unwrap();assert_eq!(image(&e,doc).bytes(),before.bytes());

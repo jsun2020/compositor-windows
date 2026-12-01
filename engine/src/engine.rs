@@ -831,7 +831,10 @@ impl Engine {
             self.clear_preview(id);
             self.edit(id, |doc,_| {
                 let old=doc.layer(layer).and_then(|l|l.pixels.as_ref()).ok_or(CommandError::NoLayer)?;
-                if (image.width,image.height)!=(old.width,old.height) {return Err(CommandError::Refused("Movie frame dimensions changed".into()));}
+                let used_without_poster=doc.used_pixels().saturating_sub(u64::from(old.width)*u64::from(old.height));
+                if u64::from(image.width)*u64::from(image.height)>MAX_PIXELS.saturating_sub(used_without_poster) {
+                    return Err(CommandError::Refused("The replacement movie exceeds the project pixel budget".into()));
+                }
                 let l=doc.layer_mut(layer).unwrap(); l.set_pixels(Some(image)); l.extra.movie=Some(movie);
                 Ok(Dirty::pixels(vec![layer]))
             })?;
