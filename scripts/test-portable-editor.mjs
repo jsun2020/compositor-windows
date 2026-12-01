@@ -29,7 +29,7 @@ async function rpc(method,params={}) {
 }
 const call=(name,args={})=>rpc('tools/call',{name,arguments:args});
 const checked=result=>{assert.ok(!result.isError,JSON.stringify(result));return JSON.parse(result.content[0].text);};
-let browser;
+let browser, page;
 const failure=setTimeout(()=>{app.kill();helper.kill();process.exitCode=1;},100000);
 try {
   const init=await rpc('initialize',{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'release-test',version:'1'}});
@@ -42,7 +42,8 @@ try {
   }
   browser=await chromium.connectOverCDP(endpoint,{timeout:10000});
   const context=browser.contexts()[0];
-  const page=context.pages()[0]??await context.waitForEvent('page');
+  page=context.pages()[0]??await context.waitForEvent('page');
+  page.on('pageerror', error => console.error('Portable editor:',error.message));
   await page.getByTestId('engine-ready').waitFor();
   assert.equal((await call('list_projects')).isError,true);
   const settings=async()=>{
@@ -51,7 +52,12 @@ try {
   };
   await settings();
   const toggle=page.getByRole('checkbox',{name:/Allow local MCP/});
-  await toggle.check();await page.getByLabel('MCP client configuration').waitFor();
+  const configuration=page.getByLabel('MCP client configuration');
+  // Native IPC commits the preference asynchronously. Click once, then wait for its outcome.
+  assert.equal(await toggle.isChecked(),false);
+  await toggle.click();
+  await configuration.waitFor();
+  assert.equal(await toggle.isChecked(),true);
   await page.getByRole('button',{name:'Done',exact:true}).click();
   const projects=checked(await call('new_project',{width:64,height:48}));
   const project_id=projects.active_project_id;assert.ok(project_id);
@@ -67,10 +73,20 @@ try {
   checked(await call('export_png',{project_id,path:png}));
   assert.equal((await fs.readFile(png)).subarray(1,4).toString(),'PNG');
   assert.equal((await call('export_png',{project_id,path:png})).isError,true);
-  await settings();await toggle.uncheck();
-  await page.getByLabel('MCP client configuration').waitFor({state:'hidden'});
+  await settings();
+  await configuration.waitFor();
+  assert.equal(await toggle.isChecked(),true);
+  await toggle.click();
+  await configuration.waitFor({state:'hidden'});
+  assert.equal(await toggle.isChecked(),false);
   assert.equal((await call('list_projects')).isError,true);
   console.log('Verified packaged MCP handshake, default-off and revocation, WebView2 movie import and capture, PNG export and overwrite protection.');
+} catch (error) {
+  if(page && !page.isClosed()) {
+    const alerts=await page.getByRole('alert').allTextContents().catch(()=>[]);
+    if(alerts.length) console.error('Editor alerts:',alerts);
+  }
+  throw error;
 } finally {
   clearTimeout(failure);helper.stdin.end();
   try{await browser?.close();}finally{app.kill();helper.kill();}
