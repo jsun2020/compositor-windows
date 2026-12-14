@@ -105,6 +105,16 @@ pub struct InnerGlowEffect {
     #[serde(flatten)] pub unknown: Map<String, Value>,
 }
 
+/// How much of the layer's own pixels show, leaving its other effects as they are: at 0 only a
+/// stroke, shadow, glow or overlay is left, as Photoshop's Fill opacity does (Mac 1.9 `FillEffect`).
+/// Added to fade the pixels, so a new one starts with them gone. Project format 24.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FillEffect {
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub enabled: Option<bool>,
+    #[serde(with = "mac_number")] pub opacity: f64,
+    #[serde(flatten)] pub unknown: Map<String, Value>,
+}
+
 /// What a layer draws around itself (LayerEffects.swift:127-210). The Mac never writes it empty
 /// (`setEffects` stores nil, :308), but an empty object reads and writes back as `{}`.
 #[derive(Clone, Debug, PartialEq, Default, Serialize, Deserialize)]
@@ -116,7 +126,13 @@ pub struct LayerEffects {
     #[serde(default, skip_serializing_if = "Option::is_none")] pub inner_shadow: Option<InnerShadowEffect>,
     #[serde(default, skip_serializing_if = "Option::is_none")] pub outer_glow: Option<OuterGlowEffect>,
     #[serde(default, skip_serializing_if = "Option::is_none")] pub inner_glow: Option<InnerGlowEffect>,
+    /// Format 24: fades the layer's pixels and leaves its other effects.
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub fill: Option<FillEffect>,
     #[serde(flatten)] pub unknown: Map<String, Value>,
+}
+
+impl FillEffect {
+    pub fn is_valid(&self) -> bool { unit(self.opacity) }
 }
 
 impl StrokeEffect {
@@ -142,7 +158,7 @@ impl LayerEffects {
     /// No effect at all (`isEmpty`); unknown keys do not count.
     pub fn is_empty(&self) -> bool {
         self.stroke.is_none() && self.shadow.is_none() && self.color_overlay.is_none()
-            && self.inner_shadow.is_none() && self.outer_glow.is_none() && self.inner_glow.is_none()
+            && self.inner_shadow.is_none() && self.outer_glow.is_none() && self.inner_glow.is_none() && self.fill.is_none()
     }
     /// Every effect present is valid (`isValid`, LayerEffects.swift:135-139).
     pub fn is_valid(&self) -> bool {
@@ -151,6 +167,11 @@ impl LayerEffects {
             && self.inner_shadow.as_ref().map_or(true, InnerShadowEffect::is_valid)
             && self.outer_glow.as_ref().map_or(true, OuterGlowEffect::is_valid)
             && self.inner_glow.as_ref().map_or(true, InnerGlowEffect::is_valid)
+            && self.fill.as_ref().map_or(true, FillEffect::is_valid)
+    }
+    /// How much of the layer's own pixels show: 1 unless a shown Fill fades them (`fillOpacity`).
+    pub fn fill_opacity(&self) -> f64 {
+        self.fill.as_ref().filter(|f| shown(f.enabled)).map_or(1.0, |f| f.opacity)
     }
     /// Only the shown effects (`visible`, LayerEffects.swift:202-209): `enabled: false` hides one.
     pub fn visible(&self) -> LayerEffects {
@@ -161,6 +182,7 @@ impl LayerEffects {
             inner_shadow: self.inner_shadow.clone().filter(|e| shown(e.enabled)),
             outer_glow: self.outer_glow.clone().filter(|e| shown(e.enabled)),
             inner_glow: self.inner_glow.clone().filter(|e| shown(e.enabled)),
+            fill: self.fill.clone().filter(|e| shown(e.enabled)),
             unknown: Map::new(),
         }
     }
@@ -232,5 +254,6 @@ impl LayerEffects {
             || self.inner_shadow.as_ref().is_some_and(|e| !e.unknown.is_empty())
             || self.outer_glow.as_ref().is_some_and(|e| !e.unknown.is_empty())
             || self.inner_glow.as_ref().is_some_and(|e| !e.unknown.is_empty())
+            || self.fill.as_ref().is_some_and(|e| !e.unknown.is_empty())
     }
 }

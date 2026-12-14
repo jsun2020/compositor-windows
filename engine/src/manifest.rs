@@ -10,7 +10,12 @@ pub const MANIFEST_FORMAT: &str = "com.compositor.project";
 /// font runs (ProjectStore.swift:209-213); every save writes 11, as the Mac's does.
 pub const CURRENT_VERSION: u32 = 11;
 // Deep PNG/EXR, shape styles, filter adjustment layers and GIF timelines through v17.
-pub const MAX_READ_VERSION: u32 = 22;
+// v23 (Mac 1.7.2) added the linked-movie record `movie`, kept verbatim in a layer's unknown keys; v24
+// (Mac 1.9) added the Fill layer effect.
+pub const MAX_READ_VERSION: u32 = 24;
+/// The format a layer's movie link needs (Mac 1.7.2) and the one its `fill` effect needs (Mac 1.9).
+pub const MOVIE_VERSION: u32 = 23;
+pub const FILL_VERSION: u32 = 24;
 pub const MAX_GUIDES: usize = 1_000;
 pub const MAX_SIDE: i64 = 30_000;
 pub const MAX_PIXELS: u64 = 100_000_000;
@@ -226,6 +231,16 @@ impl Manifest {
                 if self.version < 17 || !gif.valid(&layer.id) || layer.is_group() || layer.adjustment.is_some()
                     || layer.text.is_some() || layer.shape.is_some() || layer.image_file.as_deref() != Some(&LayerRecord::image_filename(&layer.id)) { return Err(Invalid); }
             }
+            // A movie link (Mac 1.7.2) is a pixel layer's selected frame plus its source: refused under
+            // version 23, on a folder or a GIF, or with a duration or playhead that makes no sense
+            // (ProjectStore.swift `load`). The window itself is not read: the link is kept verbatim.
+            if let Some(movie) = layer.unknown.get("movie") {
+                let number = |key: &str| movie.get(key).and_then(Value::as_f64);
+                let in_range = matches!((number("duration"), number("seconds")),
+                    (Some(duration), Some(seconds)) if duration.is_finite() && duration > 0.0 && (0.0..=duration).contains(&seconds));
+                if self.version < MOVIE_VERSION || layer.image_file.is_none() || layer.is_group() || layer.gif.is_some() || !in_range { return Err(Invalid); }
+            }
+            if layer.effects.as_ref().is_some_and(|e| e.fill.is_some()) && self.version < FILL_VERSION { return Err(Invalid); }
             if let Some(shape)=&layer.shape {
                 if crate::ops::shape::has_stroke(shape)
                     && (self.version < 22 || !crate::ops::shape::valid_stroke(shape)) { return Err(Invalid); }

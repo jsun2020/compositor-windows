@@ -7,7 +7,16 @@ import { freshCameraRaw, cameraRawIsIdentity,effectiveCameraRaw,type CameraRawGr
 /** Which eyedropper is armed: the Levels three, or the Hue/Saturation band tools. */
 export type SampleMode = "Black" | "Gray" | "White" | "replace" | "add" | "remove" | "CameraWhiteBalance" | "CameraPointColor" | "CameraDefringe";
 /** Everything a panel edits. `kind` is an adjustment kind or a filter kind; the two never mix. */
+/** The settings a panel edits, as one step of the panel's own undo (`panel-undo.ts`). */
+export interface PanelSnapshot { adjustment: LayerAdjustment | null; params: FilterParams | null }
+/** Which gesture made the last change: changes of one gesture are one undo step. */
+export interface PanelChange { press: number | null; at: number; target: unknown }
 export interface AdjustEdit {
+  /** The panel's own undo, apart from the document's: the settings before each change (newest last),
+   * and those undone, to redo (1.9.3). */
+  past?: PanelSnapshot[];
+  future?: PanelSnapshot[];
+  change?: PanelChange | null;
   kind: AdjustmentKind | FilterKind;
   /** "layer" rewrites a pixel layer on OK; "adjustmentLayer" edits an adjustment layer's settings. */
   target: "layer" | "adjustmentLayer";
@@ -74,11 +83,18 @@ export const FILTER_TITLES: Record<FilterKind, string> = {
 export function adjustTitle(edit: Pick<AdjustEdit, "kind" | "params">): string {
   return edit.params ? FILTER_TITLES[edit.params.filter] : (edit.kind as string);
 }
+/** Whether a click on the canvas places something of the open filter's (Progressive Blur's line, RGB
+ * Split's radial center) rather than using the tool: the canvas shows a crosshair. */
+export function placesOnCanvas(edit: Pick<AdjustEdit, "params" | "adjustment"> | null): boolean {
+  if (!edit) return false;
+  const p = edit.params ?? filterLayerParams(edit.adjustment);
+  return p?.filter === "ProgressiveBlur" || (p?.filter === "RgbSplit" && p.settings.radial);
+}
 export const isFilterKind = (kind: string): kind is FilterKind => kind in FILTER_TITLES;
 
 /** Deep-equal, ignoring an object's key order (two adjustments equal in content but built via a
  * different literal order, or round-tripped through JSON, must still compare equal). */
-function sameShape(a: unknown, b: unknown): boolean {
+export function sameShape(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (Array.isArray(a) || Array.isArray(b)) {
     if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;

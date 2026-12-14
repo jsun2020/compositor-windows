@@ -67,7 +67,7 @@ pub use ops::warp::WarpSpec;
 pub use ops::masks::blur_gray;
 pub use ops::raster_edit::{GradientShape, GradientSpec, Paint, MIN_GRADIENT_LINE};
 pub use ops::shape::{ShapeKind, ShapeSpec, SHAPE_SIDE_TOO_LARGE, SHAPE_TOO_LARGE};
-pub use ops::brush::{BrushSpec,BrushOperation};
+pub use ops::brush::{BrushSpec,BrushOperation,BrushKind};
 pub use selection::{Contour, Selection, SelectionMode, SelectionShape, SelectionState, MAX_FEATHER, MAX_RESIZE, SELECTION_COORDINATE_LIMIT, SUBPIXEL};
 pub use selection::coverage::{rasterize, selection_coverage, selection_coverage_with, SelectionClip, SelectionClips};
 pub use selection::feather::{feather_blur, DIRECT_SIGMA_LIMIT};

@@ -26,7 +26,7 @@ export interface ShellBridge {
   expandImportPaths?(paths:string[]): Promise<{paths:string[];errors:string[]}>;
   pickExportFolder?(): Promise<string | null>;
   existingFiles?(paths: string[]): Promise<string[]>;
-  pickExportFile(suggested: string, ext: "png" | "jpg" | "pdf" | "exr" | "tif" | "gif" | "psd"): Promise<string | null>;
+  pickExportFile(suggested: string, ext: "png" | "jpg" | "pdf" | "exr" | "tif" | "gif" | "psd" | "webp"): Promise<string | null>;
   readPackage(path: string): Promise<PackageFiles>;
   writePackage(path: string, files: PackageFiles): Promise<void>;
   readFile(path: string): Promise<Uint8Array>;

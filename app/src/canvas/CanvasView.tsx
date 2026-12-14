@@ -4,6 +4,7 @@ import { installSpaceHand } from "./space-hand";
 import {Navigator} from "./Navigator";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useEditor } from "../state/store";
+import { placesOnCanvas } from "../state/adjust-edit";
 import { createRenderer, type Renderer } from "./renderer";
 import { drawOverlay, type AntsState } from "./overlay";
 import { installTestApi } from "../test-api";
@@ -383,10 +384,14 @@ export function CanvasView() {
   // The cursor shows an armed eyedropper regardless of which tool is otherwise selected, and a
   // crosshair for the selection tools.
   const picking = useEditor((s) => !!s.colorPicker);
+  // Placing the open filter's line or center on the canvas (Progressive Blur's line, RGB Split's radial
+  // center) is a crosshair, rather than the tool's cursor or brush outline (Mac 1.9.3).
+  const placing = useEditor((s) => placesOnCanvas(s.adjustEdit));
   useEffect(() => {
     const el = glRef.current?.parentElement; if (!el) return;
-    el.style.cursor = tool==="hand" || spaceHeld ? "grab" : tool==="text"?"text":sampleMode || picking || tool === "eyedropper" || tool === "gradient" || tool === "shape" || isSelectionTool(tool) ? "crosshair" : "";
-  }, [sampleMode, tool, picking, spaceHeld]);
+    if (placing) brushHoverRef.current = null;
+    el.style.cursor = tool==="hand" || spaceHeld ? "grab" : tool==="text"?"text":placing || sampleMode || picking || tool === "eyedropper" || tool === "gradient" || tool === "shape" || isSelectionTool(tool) ? "crosshair" : "";
+  }, [sampleMode, tool, picking, spaceHeld, placing]);
 
   // Drag to pan with the hand tool or the space bar.
   useEffect(() => {
@@ -473,9 +478,9 @@ export function CanvasView() {
     };
     const down=(e:PointerEvent)=>{ if((e.target as Element).closest?.('[data-testid="navigator"]'))return;const s=useEditor.getState();if(e.button!==0||spaceRef.current||!s.activeId||!isBrushTool(s.tool))return;
       if(e.altKey){const [x,y]=point(e);if(s.tool==="clone"){useEditor.setState({cloneSource:{document:s.activeId,point:[x,y]},cloneOffset:null});s.invalidateOverlay();}else s.sampleForeground({x,y});return;}
-      if(beginBrush(point(e),e.shiftKey,e.pointerType==="pen"?Math.max(0,Math.min(1,e.pressure)):1)){pointer=e.pointerId;el.setPointerCapture(e.pointerId);e.preventDefault();}
+      if(beginBrush(point(e),e.shiftKey,e.pointerType==="pen"?Math.max(0,Math.min(1,e.pressure)):1,e.pointerType==="pen")){pointer=e.pointerId;el.setPointerCapture(e.pointerId);e.preventDefault();}
     };
-    const move=(e:PointerEvent)=>{const s=useEditor.getState();if(isBrushTool(s.tool)){const r=el.getBoundingClientRect();brushHoverRef.current={x:e.clientX-r.left,y:e.clientY-r.top};s.invalidateOverlay();}if(pointer===e.pointerId&&s.brushDraft)moveBrush(point(e),e.pointerType==="pen"?Math.max(0,Math.min(1,e.pressure)):1);};
+    const move=(e:PointerEvent)=>{const s=useEditor.getState();if(isBrushTool(s.tool)&&!placesOnCanvas(s.adjustEdit)){const r=el.getBoundingClientRect();brushHoverRef.current={x:e.clientX-r.left,y:e.clientY-r.top};s.invalidateOverlay();}if(pointer===e.pointerId&&s.brushDraft)moveBrush(point(e),e.pointerType==="pen"?Math.max(0,Math.min(1,e.pressure)):1,e.shiftKey);};
     const leave=()=>{brushHoverRef.current=null;useEditor.getState().invalidateOverlay();};
     const up=(e:PointerEvent)=>{if(pointer!==e.pointerId)return;pointer=null;finishBrush();};
     const cancel=()=>{pointer=null;cancelBrush();};

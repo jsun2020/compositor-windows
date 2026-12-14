@@ -35,6 +35,18 @@ export function duplicateSelected(dx = 0, dy = 0): void {
   state.selectLayers(roots.map(layer => layer.id), doc.activeLayerId);
 }
 
+/** A clipped layer whose base is hidden does not show, whatever its own eye says. Its eye shows the whole stack again, as
+ *  in Photoshop: the base and every layer clipped to it. Null when `id` is not such a layer. */
+export function hiddenClippingStack(layers: { id: string; visible: boolean; parentId: string | null; maskSourceId: string | null }[], id: string): string[] | null {
+  const layer = layers.find(l => l.id === id), base = layer?.maskSourceId ? layers.find(l => l.id === layer.maskSourceId) : undefined;
+  if (!layer || !base || base.parentId !== layer.parentId || base.visible) return null;
+  return [base.id, ...layers.filter(l => l.maskSourceId === base.id && l.parentId === base.parentId).map(l => l.id)];
+}
+export function toggleLayerEye(id: string, visible: boolean): void {
+  const s = useEditor.getState(), doc = s.activeId ? s.documents[s.activeId] : null;
+  const stack = doc ? hiddenClippingStack(doc.layers, id) : null;
+  s.run(stack ? { type: "SetLayersVisible", ids: stack, visible: true } : { type: "SetLayerVisible", id, visible });
+}
 export function toggleSelectedVisibility(): void {
   const c = ctx();
   if (c?.active) c.s.run({type:"SetLayersVisible", ids:[...new Set([...c.selected,c.active.id])], visible:!c.active.visible});

@@ -86,12 +86,21 @@
             let mut src: [f32; 4] = if x >= inset && y >= inset && x < inset + w && y < inset + h {
                 let j = ((y - inset) * w + x - inset) * 4; [0, 1, 2, 3].map(|k| pixels[j + k] as f32 / 255.0)
             } else { [0.0; 4] };
+            // Mac 1.9 (MetalLayerEffects.swift effects_compose): `pixel` and `kept`, for Fill.
+            let pixel = [src[0], src[1], src[2]];
+            let mut kept = 1.0f32;
             let mut recolor = |rgb: [f32; 3], amount: f32| {
                 for k in 0..3 { src[k] = src[k] + (rgb[k] * src[3] - src[k]) * amount; }
+                kept *= 1.0 - amount;
             };
             if let Some(o) = p.overlay { recolor(o.color, o.opacity); }
             if let (Some(g), Some(v)) = (p.inner_glow, &inner_glow) { recolor(g.color, (v[i] * g.opacity).clamp(0.0, 1.0)); }
             if let (Some(s), Some(v)) = (p.inner_shadow, &inner) { recolor(s.color, (v[i] * s.opacity).clamp(0.0, 1.0)); }
+            if let Some(fill) = p.fill {
+                let faded = kept * (1.0 - fill);
+                for k in 0..3 { src[k] -= pixel[k] * faded; }
+                src[3] *= 1.0 - faded;
+            }
             for k in 0..3 { c[k] = src[k] + c[k] * (1.0 - src[3]); }
             a = src[3] + a * (1.0 - src[3]);
             if let Some(s) = p.stroke { if s.inside { over(&mut c, &mut a, s.color, stroke); } }

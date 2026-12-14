@@ -6,7 +6,7 @@ import type { LayerState } from "../engine/types";
 import { layerRows, filteredLayerRows, LAYER_FILTERS, type LayerFilter, dropTarget, type Row } from "./layer-rows";
 import { activeLayer } from "../state/selection";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
-import { clippingTitle, toggleSelectedVisibility, addFolder, addMaskToActive, canClipActive, deleteSelected, duplicateSelected, editAdjustmentLayer, flipSelected, groupSelected, loadSelection, mergeSelected, mergeTitle, placeDropped, toggleClippingOfActive, ungroupActive } from "../actions/layers";
+import { clippingTitle, toggleLayerEye, toggleSelectedVisibility, addFolder, addMaskToActive, canClipActive, deleteSelected, duplicateSelected, editAdjustmentLayer, flipSelected, groupSelected, loadSelection, mergeSelected, mergeTitle, placeDropped, toggleClippingOfActive, ungroupActive } from "../actions/layers";
 
 /** Ctrl-click on a thumbnail loads it as a selection, Ctrl-Shift adds and Ctrl-Alt subtracts
  * (`loadMode`, NativeLayerList.swift:1007-1019, :1235-1238); Ctrl-click elsewhere in a row still
@@ -126,7 +126,7 @@ export function LayersList() {
               onDrop={(e) => { e.preventDefault(); if (!drag) return; const zone = zoneFor(e, row); placeDropped(drag.id, targetFor(rows[index], zone), drag.copy || e.altKey); setDrag(null); setOver(null); }}
               onDragEnd={() => { endProjectLayerDrag(); setDrag(null); setOver(null); }}>
               {l.isGroup ? <button data-testid={`collapse-${l.id}`} className="disclosure" onClick={(e) => { e.stopPropagation(); s.toggleCollapsed(l.id); }}>{row.collapsed ? ">" : "v"}</button> : <span className="disclosure-space" />}
-              <input type="checkbox" aria-label={`Visible ${l.name}`} checked={l.visible} onClick={(e) => e.stopPropagation()} onChange={(e) => s.run({ type: "SetLayerVisible", id: l.id, visible: e.target.checked })} />
+              <input type="checkbox" aria-label={`Visible ${l.name}`} checked={l.visible} onClick={(e) => e.stopPropagation()} onChange={(e) => toggleLayerEye(l.id, e.target.checked)} />
               {l.maskSourceId && <span className="clip-arrow" title="Clipped to the layer below">{">"}</span>}
               {/* "content", not "pixels": the latter's letters collide with the Transform inspector's
                   single-letter "X" field under Playwright's substring accessible-name matching

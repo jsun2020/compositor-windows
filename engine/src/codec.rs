@@ -155,6 +155,17 @@ pub fn decode_package_image(bytes: &[u8], name: &str, version: u32) -> Result<Ra
     let img=image::load_from_memory_with_format(bytes,if exr{ImageFormat::OpenExr}else{ImageFormat::Png}).map_err(|_|ProjectError::MissingImage)?;
     Ok(raster_from_image(img,exr))
 }
+/// WebP, lossless: the pure-Rust encoder the image crate carries (no libwebp C library, so it also builds for wasm).
+/// Colour and alpha are kept exactly; a lossy quality setting is not offered.
+pub fn encode_webp(raster: &Raster) -> Result<Vec<u8>, ProjectError> {
+    use image::ImageEncoder;
+    let mut out = Vec::new();
+    image::codecs::webp::WebPEncoder::new_lossless(&mut out)
+        .write_image(&raster.to_straight(), raster.width, raster.height, image::ExtendedColorType::Rgba8)
+        .map_err(|_| ProjectError::Encode)?;
+    Ok(out)
+}
+
 pub fn encode_deep_png(raster:&Raster,dpi:f64)->Result<Vec<u8>,ProjectError> {
     let Some(deep)=raster.deep_pixels() else {return encode_png(raster,dpi);};
     if deep.depth!=crate::PixelDepth::Sixteen {return encode_deep_png(&raster.to_depth(crate::PixelDepth::Sixteen),dpi);}

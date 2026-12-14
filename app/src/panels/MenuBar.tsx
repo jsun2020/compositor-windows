@@ -3,6 +3,7 @@ import { exportSelectedLayers } from "../actions/files";
 import { useEffect, useState } from "react";
 import { FILTER_TITLES } from "../state/adjust-edit";
 import { useEditor } from "../state/store";
+import { canRedoPanel, canUndoPanel, hasPanelUndo } from "../state/panel-undo";
 import { importFolder, importImages, openProject } from "../actions/files";
 import { runAction } from "../shortcuts/useShortcuts";
 import { activeLayer } from "../state/selection";
@@ -61,8 +62,9 @@ export function commandMenus(s: ReturnType<typeof useEditor.getState>, recent: s
       // A pending transform owns the gesture: macOS's `canUseHistory` requires
       // `transformEdit == nil`, so both items grey out until it commits or cancels. An open panel
       // makes both inert as well (store.undo/redo), so they grey out for it too.
-      { id: "undo", label: "Undo", run: () => runAction("undo"), enabled: editable && !s.transformEdit && (!!activeDoc?.canUndo || !!s.gradientEdit) },
-      { id: "redo", label: "Redo", run: () => runAction("redo"), enabled: editable && !s.transformEdit && !!activeDoc?.canRedo },
+      // A filter's or Hue/Saturation's open panel undoes its own settings (panel-undo.ts), not the document.
+      { id: "undo", label: "Undo", run: () => runAction("undo"), enabled: s.adjustEdit && hasPanelUndo(s.adjustEdit) ? canUndoPanel(s.adjustEdit) : editable && !s.transformEdit && (!!activeDoc?.canUndo || !!s.gradientEdit) },
+      { id: "redo", label: "Redo", run: () => runAction("redo"), enabled: s.adjustEdit && hasPanelUndo(s.adjustEdit) ? canRedoPanel(s.adjustEdit) : editable && !s.transformEdit && !!activeDoc?.canRedo },
       "separator",
       { id: "cut", label: "Cut", run: () => runAction("cut"), enabled: editable && canCopyPixels() },
       { id: "copy", label: "Copy", run: () => runAction("copy"), enabled: editable && canCopyPixels() },

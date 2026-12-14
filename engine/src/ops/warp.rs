@@ -252,7 +252,7 @@ pub fn writeback(
         points: dabs.to_vec(),
         color: [0.0; 4],
         erasing: false,
-        operation: BrushOperation::Paint,
+        operation: BrushOperation::Paint, kind: BrushKind::Airbrush, from_pen: false,
     };
     let radius = brush.diameter * 0.5 + 1.0;
     let left = dabs

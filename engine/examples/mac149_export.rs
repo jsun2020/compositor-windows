@@ -36,6 +36,7 @@ fn main() {
             ExportFormat::ChannelPack => "png",
             ExportFormat::PNG => "png",
             ExportFormat::JPEG => "jpg",
+            ExportFormat::WebP => "webp",
             ExportFormat::PDF => "pdf",
             ExportFormat::PNG16 => "png",
             ExportFormat::EXR => "exr",

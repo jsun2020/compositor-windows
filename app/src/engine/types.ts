@@ -14,6 +14,7 @@ export type GifEdit = {type:"Duplicate"|"Delete";index:number}|{type:"Move";inde
 export type HealingMode="Content-Aware"|"Create Texture"|"Proximity Match";
 export type WarpMode="Liquify"|"Smudge";
 export interface WarpSpec {mode:WarpMode;diameter:number;hardness:number;strength:number;points:PointTuple[];}
+export type BrushKind = "Airbrush" | "Pen" | "Pencil";
 export type BrushOperation={kind:"Paint"}|{kind:"Blur";radius:number}|{kind:"Clone";offset:PointTuple;allLayers:boolean}|{kind:"Heal";mode:HealingMode;seed:number};
 export type Corners = [PointTuple, PointTuple, PointTuple, PointTuple];
 
@@ -193,7 +194,9 @@ export type PreviewEdit =
 export interface EffectColor {red:number;green:number;blue:number;opacity:number;enabled?:boolean;[key:string]:unknown;}
 export interface StrokeEffect extends EffectColor {size:number;inside:boolean;}
 export interface ShadowEffect extends EffectColor {angle:number;distance:number;blur:number;}
-export interface LayerEffects {stroke?:StrokeEffect;shadow?:ShadowEffect;[key:string]:unknown;}
+/** How much of the layer's own pixels show, leaving its other effects (Mac 1.9, project format 24). */
+export interface FillEffect {opacity:number;enabled?:boolean;[key:string]:unknown;}
+export interface LayerEffects {stroke?:StrokeEffect;shadow?:ShadowEffect;fill?:FillEffect;[key:string]:unknown;}
 
 export interface DocumentState {
   id: string; documentId: string; width: number; height: number; resolution: number; activeLayerId: string | null;
@@ -253,7 +256,7 @@ export type Command =
   | { type: "DuplicateLayer"; id: string }
   | { type: "LayerViaCopy"; id: string; mask: boolean }
   | { type: "CutPixels"; id: string; mask: boolean }
-  | { type: "BrushStroke"; id: string; mask: boolean; brush: { pressureSize?:boolean;pressureOpacity?:boolean;pressures?:number[];diameter: number; hardness: number; opacity: number; points: PointTuple[]; color: [number,number,number,number]; erasing: boolean; operation?:BrushOperation } }
+  | { type: "BrushStroke"; id: string; mask: boolean; brush: { pressureSize?:boolean;pressureOpacity?:boolean;pressures?:number[];diameter: number; hardness: number; opacity: number; points: PointTuple[]; color: [number,number,number,number]; erasing: boolean; operation?:BrushOperation; kind?:BrushKind; fromPen?:boolean } }
   | { type: "WarpStroke"; id: string; mask: boolean; warp: WarpSpec }
   | { type:"ContentAwareFill";id:string }
   | { type:"DuplicateLayersTo"; ids:string[]; parent:string|null; above:string|null; atBottom:boolean }

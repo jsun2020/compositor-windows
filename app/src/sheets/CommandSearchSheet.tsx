@@ -14,6 +14,7 @@ export function CommandSearchSheet() {
   for(const kind of ["Rectangle","Ellipse"] as const)mode(`marquee-${kind}`,`${kind} Marquee`,()=>{s.setTool("marquee");s.setSelectionOptions({marquee:kind});});
   for(const kind of ["Freehand","Polygonal"] as const)mode(`lasso-${kind}`,`${kind} Lasso`,()=>{s.setTool("lasso");s.setSelectionOptions({lasso:kind});});
   for(const shape of ["Linear","Radial"] as const)mode(`gradient-${shape}`,`${shape} Gradient`,()=>{s.setTool("gradient");s.setGradientOptions({shape});});
+  for(const kind of ["Airbrush","Pen","Pencil"] as const)mode(`brush-${kind}`,`${kind} Brush`,()=>{s.setTool("brush");s.setBrushOptions({kind});});
   for(const smearMode of ["Blur","Liquify","Smudge"] as const)mode(`smear-${smearMode}`,`${smearMode} Mode`,()=>{s.setTool("blur");s.setBrushOptions({smearMode});});
   for(const kind of ["Rectangle","Ellipse","Line"] as const)mode(`shape-${kind}`,`${kind} Shape`,()=>{s.setTool("shape");s.setShapeOptions({kind});});
   for(const healingMode of ["Content-Aware","Create Texture","Proximity Match"] as const)mode(`healing-${healingMode}`,`${healingMode} Healing`,()=>{s.setTool("healing");s.setBrushOptions({healingMode});});

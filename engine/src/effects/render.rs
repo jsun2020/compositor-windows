@@ -34,6 +34,8 @@ pub struct EffectPasses {
     pub inner_shadow: Option<ShadowPass>,
     pub outer_glow: Option<GlowPass>,
     pub inner_glow: Option<GlowPass>,
+    /// How much of the layer's own pixels show (Mac 1.9 Fill); None, or 1, leaves them whole.
+    pub fill: Option<f32>,
 }
 
 impl EffectPasses {
@@ -63,6 +65,7 @@ impl EffectPasses {
                 .map(|g| GlowPass { sigma: (g.size / 2.0) as f32, color: rgb(g.red, g.green, g.blue), opacity: g.opacity as f32 }),
             inner_glow: e.inner_glow.as_ref().filter(|g| g.size > 0.0 && g.opacity > 0.0)
                 .map(|g| GlowPass { sigma: (g.size / 2.0) as f32, color: rgb(g.red, g.green, g.blue), opacity: g.opacity as f32 }),
+            fill: Some(e.fill_opacity() as f32).filter(|f| *f < 1.0),
         }
     }
 }
@@ -533,12 +536,24 @@ pub fn render_passes(padded: &Padded, passes: &EffectPasses) -> Vec<u8> {
             let layer = &mut color[x0..x1];
             for (x, px) in layer.iter_mut().enumerate() {
                 let mut s = [0, 1, 2, 3].map(|c| unit[row[x * 4 + c] as usize]);
+                // Mac 1.9 Fill: the pixels as they were, and how much of them each recolor below leaves
+                // showing, for the fade at the end.
+                let pixel = [s[0], s[1], s[2]];
+                let mut kept = 1.0f32;
                 let mut recolor = |rgb: [f32; 3], amount: f32| {
                     for k in 0..3 { s[k] = mix(s[k], rgb[k] * s[3], amount); }
+                    kept *= 1.0 - amount;
                 };
                 if let Some(o) = passes.overlay { recolor(o.color, o.opacity); }
                 if let Some(g) = passes.inner_glow { recolor(g.color, (inner_glow[x0 + x] * g.opacity).clamp(0.0, 1.0)); }
                 if let Some(i) = passes.inner_shadow { recolor(i.color, (inner[x0 + x] * i.opacity).clamp(0.0, 1.0)); }
+                // Fill fades only the pixels: the effects laid on them stay, so at 0 they are all that is
+                // left, kept to the layer's shape.
+                if let Some(fill) = passes.fill {
+                    let faded = kept * (1.0 - fill);
+                    for k in 0..3 { s[k] -= pixel[k] * faded; }
+                    s[3] *= 1.0 - faded;
+                }
                 for k in 0..3 { px[k] = s[k] + px[k] * (1.0 - s[3]); }
                 px[3] = s[3] + px[3] * (1.0 - s[3]);
             }

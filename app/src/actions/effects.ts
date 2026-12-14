@@ -1,9 +1,11 @@
 import { useEditor } from "../state/store";
 import { activeLayer } from "../state/selection";
-import type { LayerEffects, StrokeEffect, ShadowEffect } from "../engine/types";
+import type { LayerEffects, StrokeEffect, ShadowEffect, FillEffect } from "../engine/types";
 export interface EffectsEdit {document:string;layer:string;effects:LayerEffects;preview:boolean;}
 export const DEFAULT_STROKE:StrokeEffect={size:4,red:0,green:0,blue:0,opacity:1,inside:false};
 export const DEFAULT_SHADOW:ShadowEffect={angle:135,distance:10,blur:10,red:0,green:0,blue:0,opacity:.5};
+/** Added to fade the pixels, so a new Fill starts with them gone, as the Mac's does. */
+export const DEFAULT_FILL:FillEffect={opacity:0};
 export function canEditEffects():boolean {
   const s=useEditor.getState(),d=s.activeId?s.documents[s.activeId]:null,l=d?activeLayer(d):null;
   return !!l?.hasPixels&&!l.isGroup&&!l.adjustment&&!s.maskTargeted()&&!s.working&&!s.panelOwnsDocument();

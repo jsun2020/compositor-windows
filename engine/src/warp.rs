@@ -36,7 +36,9 @@ pub fn schedule_dabs(
     let spacing = (diameter
         * match mode {
             WarpMode::Smudge => 0.005,
-            WarpMode::Liquify => 0.025,
+            // Liquify moves the layer's untouched pixels by a running offset, so its steps cost no sharpness; at a fortieth
+            // of the brush apart a big brush moved in visible jumps, so it steps every hundred and twenty-fifth (Mac 1.9.2).
+            WarpMode::Liquify => 0.008,
         })
     .max(1.0);
     if distance < spacing {
@@ -493,7 +495,7 @@ mod tests {
     #[test]
     fn modes_use_their_distinct_mac_spacing() {
         let pixels = opaque_row(&[0; 20]);
-        for (mode, dabs) in [(WarpMode::Smudge, 3), (WarpMode::Liquify, 0)] {
+        for (mode, dabs) in [(WarpMode::Smudge, 3), (WarpMode::Liquify, 2)] {
             let mut options = settings(0.5);
             options.diameter = 200.0;
             let mut stroke = WarpStroke::new(20, 1, &pixels, mode, options).unwrap();

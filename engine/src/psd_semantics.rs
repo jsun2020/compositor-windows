@@ -95,3 +95,77 @@ pub(super) fn shape(extra:&BTreeMap<String,&[u8]>)->Option<(ShapeSpec,[f64;3],Ve
     #[test]fn engine_dictionary_handles_utf16_escaped_strings_and_refuses_unclosed_strings(){let bytes=br"<< /Text (\376\377\000A\000B) /N 12.5 /A [ true false ] >>";let value=EngineData{bytes,at:0,left:100}.parse(0).unwrap();assert_eq!(value["Text"],"AB");assert_eq!(value["N"],12.5);assert!(EngineData{bytes:b"(unterminated",at:0,left:100}.parse(0).is_none());}
     #[test]fn recursive_engine_dictionary_is_bounded(){let mut bytes=vec![b'[';40];bytes.extend(vec![b']';40]);assert!(EngineData{bytes:&bytes,at:0,left:1000}.parse(0).is_none());assert!(EngineData{bytes:b"[1 2 3]",at:0,left:2}.parse(0).is_none());}
 }
+
+// ---- Layer effects (Mac 1.9 PSDEffects.swift) -------------------------------------------------------------
+fn fx_number(v:Option<&Value>)->Option<f64>{v.and_then(Value::number).filter(|n|n.is_finite())}
+fn fx_flag(v:Option<&Value>)->Option<bool>{fx_number(v).map(|n|n!=0.)}
+fn fx_enum<'v>(v:Option<&'v Value<'_>>)->Option<&'v str>{v.and_then(Value::text)}
+fn fx_unit(v:f64)->f64{v.clamp(0.,1.)}
+type Items<'v,'a>=&'v BTreeMap<String,Value<'a>>;
+/// The effect of one kind: the single record, or the first present one of a list when there are several (with a
+/// note that the rest were left out), and whether it is shown.
+fn fx_record<'v,'a>(root:Items<'v,'a>,key:&str,multi:Option<&str>,name:&str,all_shown:bool,notes:&mut Vec<String>)->Option<(Items<'v,'a>,bool)>{
+    let mut found:Vec<Items<'v,'a>>=Vec::new();
+    if let Some(Value::List(list))=multi.and_then(|m|root.get(m)) {for item in list {if let Value::Dict(d)=item {if fx_flag(d.get("present")).unwrap_or(true) {found.push(d);}}}}
+    if found.is_empty() {if let Some(Value::Dict(d))=root.get(key) {if fx_flag(d.get("present")).unwrap_or(true) {found.push(d);}}}
+    let first=*found.first()?;
+    if found.len()>1 {notes.push(format!("Only the first {name} of {} was kept.",found.len()));}
+    Some((first,all_shown&&fx_flag(first.get("enab")).unwrap_or(true)))
+}
+fn fx_color(items:Items)->Option<(f64,f64,f64)>{
+    let Value::Dict(c)=items.get("Clr ")? else {return None;};
+    if let (Some(r),Some(g),Some(b))=(fx_number(c.get("Rd  ")),fx_number(c.get("Grn ")),fx_number(c.get("Bl  "))) {return Some((fx_unit(r/255.),fx_unit(g/255.),fx_unit(b/255.)));}
+    if let (Some(r),Some(g),Some(b))=(fx_number(c.get("redFloat")),fx_number(c.get("greenFloat")),fx_number(c.get("blueFloat"))) {return Some((fx_unit(r),fx_unit(g),fx_unit(b)));}
+    None
+}
+fn fx_opacity(items:Items)->f64{fx_unit(fx_number(items.get("Opct")).unwrap_or(100.)/100.)}
+fn fx_angle(items:Items,global:f64)->f64{(if fx_flag(items.get("uglg"))==Some(true) {global}else{fx_number(items.get("lagl")).unwrap_or(global)}).clamp(-360.,360.)}
+fn fx_pixels(items:Items,key:&str,limit:f64)->f64{fx_number(items.get(key)).unwrap_or(0.).clamp(0.,limit)}
+/// A Photoshop layer's effects (its `lfx2` descriptor, or `lmfx` when it has several of one kind) as the layer
+/// effects Compositor has, with a line for each part that could not come across. `fill` is the layer's Fill
+/// (0-255); `global_angle` the document's light, which effects set to use it follow. None when there is nothing
+/// to show or report.
+pub(super) fn effects(extra:&BTreeMap<String,&[u8]>,fill:u8,global_angle:f64)->Option<(LayerEffects,Vec<String>)>{
+    let data=*extra.get("lfx2").or_else(||extra.get("lmfx"))?;
+    if data.len()<4||data[..4]!=[0,0,0,0] {return None;}
+    let root=parse_descriptor(data,4)?;let root=root.dict()?;
+    // Effects turned off all at once stay listed, hidden, as one turned off by itself does.
+    let all_shown=fx_flag(root.get("masterFXSwitch")).unwrap_or(true);
+    let mut effects=LayerEffects::default();let mut notes=Vec::new();
+    if let Some((items,shown))=fx_record(root,"FrFX",Some("frameFXMulti"),"stroke",all_shown,&mut notes) {
+        if fx_enum(items.get("PntT")).is_some_and(|v|v!="SClr") {notes.push("A gradient or pattern stroke isn't supported and was left out.".into());}
+        else if let Some((red,green,blue))=fx_color(items) {
+            let mut size=fx_pixels(items,"Sz  ",500.);let position=fx_enum(items.get("Styl"));
+            // Half of a center stroke lies inside, where the layer covers it unless its fill is down.
+            if position==Some("CtrF") {size=(size/2.).ceil();notes.push("A center stroke became an outside stroke half as wide.".into());}
+            effects.stroke=Some(StrokeEffect{enabled:Some(shown),size,red,green,blue,opacity:fx_opacity(items),inside:position==Some("InsF"),unknown:Map::new()});
+        }
+    }
+    if let Some((items,shown))=fx_record(root,"DrSh",Some("dropShadowMulti"),"drop shadow",all_shown,&mut notes) {if let Some((red,green,blue))=fx_color(items) {
+        effects.shadow=Some(ShadowEffect{enabled:Some(shown),angle:fx_angle(items,global_angle),distance:fx_pixels(items,"Dstn",5000.),blur:fx_pixels(items,"blur",500.),red,green,blue,opacity:fx_opacity(items),unknown:Map::new()});
+    }}
+    if let Some((items,shown))=fx_record(root,"IrSh",Some("innerShadowMulti"),"inner shadow",all_shown,&mut notes) {if let Some((red,green,blue))=fx_color(items) {
+        effects.inner_shadow=Some(InnerShadowEffect{enabled:Some(shown),angle:fx_angle(items,global_angle),distance:fx_pixels(items,"Dstn",5000.),blur:fx_pixels(items,"blur",500.),red,green,blue,opacity:fx_opacity(items),unknown:Map::new()});
+    }}
+    if let Some((items,shown))=fx_record(root,"OrGl",None,"outer glow",all_shown,&mut notes) {
+        if let Some((red,green,blue))=fx_color(items) {effects.outer_glow=Some(OuterGlowEffect{enabled:Some(shown),size:fx_pixels(items,"blur",500.),red,green,blue,opacity:fx_opacity(items),unknown:Map::new()});}
+        else {notes.push("A gradient outer glow isn't supported and was left out.".into());}
+    }
+    if let Some((items,shown))=fx_record(root,"IrGl",None,"inner glow",all_shown,&mut notes) {
+        if let Some((red,green,blue))=fx_color(items) {
+            effects.inner_glow=Some(InnerGlowEffect{enabled:Some(shown),size:fx_pixels(items,"blur",500.),red,green,blue,opacity:fx_opacity(items),unknown:Map::new()});
+            if fx_enum(items.get("glwS"))==Some("SrcC") {notes.push("An inner glow from the center now glows from the edge.".into());}
+        } else {notes.push("A gradient inner glow isn't supported and was left out.".into());}
+    }
+    if let Some((items,shown))=fx_record(root,"SoFi",Some("solidFillMulti"),"color overlay",all_shown,&mut notes) {if let Some((red,green,blue))=fx_color(items) {
+        effects.color_overlay=Some(ColorOverlayEffect{enabled:Some(shown),red,green,blue,opacity:fx_opacity(items),unknown:Map::new()});
+    }}
+    let mut unsupported=Vec::new();
+    for (key,multi,name) in [("ebbl",None,"Bevel & Emboss"),("ChFX",None,"Satin"),("GrFl",Some("gradientFillMulti"),"Gradient Overlay"),("patternFill",None,"Pattern Overlay")] {
+        if fx_record(root,key,multi,name,all_shown,&mut Vec::new()).is_some() {unsupported.push(name);}
+    }
+    if !unsupported.is_empty() {notes.push(format!("{} {} supported and {} left out.",unsupported.join(", "),if unsupported.len()==1 {"isn't"}else{"aren't"},if unsupported.len()==1 {"was"}else{"were"}));}
+    // Fill fades the pixels and keeps the effects; with no effects it is no different from the layer's opacity.
+    if fill<255&&!effects.is_empty() {effects.fill=Some(FillEffect{enabled:None,opacity:fill as f64/255.,unknown:Map::new()});}
+    if effects.is_empty()&&notes.is_empty() {None}else{Some((effects,notes))}
+}

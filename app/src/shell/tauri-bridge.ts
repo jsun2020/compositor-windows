@@ -52,7 +52,7 @@ export class TauriBridge implements ShellBridge {
     return typeof path === "string" ? path : null;
   }
   existingFiles(paths: string[]): Promise<string[]> { return invoke("existing_files", {paths}); }
-  async pickExportFile(suggested: string, ext: "png" | "jpg" | "pdf" | "exr" | "tif" | "gif" | "psd"): Promise<string | null> {
+  async pickExportFile(suggested: string, ext: "png" | "jpg" | "pdf" | "exr" | "tif" | "gif" | "psd" | "webp"): Promise<string | null> {
     return (await save({ defaultPath: `${suggested}.${ext}`, filters: [{ name: ext.toUpperCase(), extensions: ext === "jpg" ? ["jpg", "jpeg"] : [ext] }] })) ?? null;
   }
   async readPackage(path: string): Promise<PackageFiles> {

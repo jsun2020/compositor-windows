@@ -4,6 +4,7 @@ import { matchShortcut, type ActionId } from "./keymap";
 import { useEditor } from "../state/store";
 import { closeActive, exportPng, openProject, saveProject, saveProjectAs } from "../actions/files";
 import { isEditableTarget } from "./target";
+import { installArrowSteps } from "./arrow-steps";
 import { nudgeDelta } from "../tools/transform-session";
 import type { Corners, PointTuple } from "../engine/types";
 import { activeLayer } from "../state/selection";
@@ -193,6 +194,7 @@ export function isShortcutBlocked(e: KeyboardEvent): boolean {
 }
 
 export function useShortcuts(): void {
+  useEffect(() => installArrowSteps(), []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (isShortcutBlocked(e)) return;

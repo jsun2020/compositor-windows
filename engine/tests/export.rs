@@ -134,3 +134,26 @@ fn magnified_layer_is_solid_to_its_edge() {
     assert!(out.pixel(15, 15)[2] > 252 && out.pixel(15, 15)[0] < 3, "corner (15,15) is blue");
     assert!(out.pixel(0, 15)[0] > 252 && out.pixel(0, 15)[2] < 3, "corner (0,15) is red");
 }
+
+#[test]
+fn webp_export_is_lossless_and_keeps_alpha() {
+    let source = Raster::from_premultiplied(3, 2, vec![255,0,0,255, 0,0,0,0, 10,20,30,255, 0,200,0,255, 0,0,255,255, 90,90,90,255]);
+    let bytes = encode_webp(&source).unwrap();
+    assert_eq!(&bytes[..4], b"RIFF");
+    assert_eq!(&bytes[8..12], b"WEBP");
+    let back = decode_image(&bytes).unwrap().raster;
+    assert_eq!((back.width, back.height), (3, 2));
+    for y in 0..2 { for x in 0..3 { assert_eq!(back.pixel(x, y), source.pixel(x, y), "({x},{y})"); } }
+}
+
+#[test]
+fn webp_goes_through_export_as_and_flattens_on_a_background() {
+    let options = |background| export_as::ExportOptions { width: 6, height: 6, format: export_as::ExportFormat::WebP, quality: 0.8, background, channel_sources: None, gif_loop: None };
+    let d = doc(0.0, false);
+    let raster = export_as::render(&d, &EffectsCache::default(), &options(None), 0).unwrap();
+    let clear = decode_image(&export_as::encode(raster, 72.0, &options(None), false).unwrap()).unwrap().raster;
+    assert_eq!(clear.pixel(0, 0)[3], 0);
+    let raster = export_as::render(&d, &EffectsCache::default(), &options(Some([1.0; 3])), 0).unwrap();
+    let flat = decode_image(&export_as::encode(raster, 72.0, &options(Some([1.0; 3])), false).unwrap()).unwrap().raster;
+    assert_eq!(flat.pixel(0, 0), [255, 255, 255, 255]);
+}

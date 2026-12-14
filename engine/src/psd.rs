@@ -102,43 +102,106 @@ fn packbits(bytes:&[u8],row:&mut [u8])->Result<(),CommandError> {
     }
     if out!=row.len() { return Err(truncated()); } Ok(())
 }
-fn decode_plane(bytes:&[u8],bounds:Bounds,retained:Bounds,big:bool,default:u8)->Result<Vec<u8>,CommandError> {
+/// A ZIP channel is one zlib stream; never inflate past what the channel's own size says it holds.
+fn inflate(data:&[u8],expected:usize)->Result<Vec<u8>,CommandError> {
+    use std::io::Read;
+    let mut out=Vec::new();out.try_reserve_exact(expected).map_err(|_|error("not enough memory to import this file"))?;
+    flate2::read::ZlibDecoder::new(data).take(expected as u64+1).read_to_end(&mut out).map_err(|_|error("a ZIP-compressed channel is damaged"))?;
+    if out.len()!=expected { return Err(error("channel length does not match its pixel data")); }Ok(out)
+}
+/// ZIP with prediction stores each row as differences: bytes at 8 bits, big-endian words at 16.
+fn unpredict(plane:&mut [u8],width:usize,bytes_per_sample:usize) {
+    if width==0 {return;}
+    for row in plane.chunks_exact_mut(width*bytes_per_sample) {
+        if bytes_per_sample==1 { for i in 1..width {row[i]=row[i].wrapping_add(row[i-1]);} }
+        else { for i in 1..width {
+            let before=u16::from_be_bytes([row[(i-1)*2],row[(i-1)*2+1]]);let now=u16::from_be_bytes([row[i*2],row[i*2+1]]);
+            let sum=now.wrapping_add(before).to_be_bytes();row[i*2]=sum[0];row[i*2+1]=sum[1];
+        } }
+    }
+}
+/// A 16-bit plane at 8 bits: its high bytes, which is how masks and CMYK come across.
+fn high(plane:Vec<u8>,depth:u16)->Vec<u8> { if depth==16 {plane.into_iter().step_by(2).collect()} else {plane} }
+/// One channel's samples over `retained`, big-endian at 16 bits. Raw, RLE, ZIP and ZIP with prediction.
+fn decode_plane(bytes:&[u8],bounds:Bounds,retained:Bounds,big:bool,default:u8,depth:u16)->Result<Vec<u8>,CommandError> {
     let (w,h)=bounds.dimensions()?;let (rw,rh)=retained.dimensions()?;
+    let bps=if depth==16 {2}else{1};let row_length=w*bps;
     let mut c=Cursor::new(bytes);let compression=c.u16()?;
-    if compression>1 { return Err(error("ZIP-compressed channels are not supported; save an RGB 8-bit PSD with RLE compression")); }
-    let mut out=alloc(rw*rh,default)?;
+    if compression>3 { return Err(error("unsupported channel compression")); }
+    let mut out=alloc(rw*rh*bps,default)?;
+    let zipped=if compression>=2 && w>0 && h>0 {
+        let mut plane=inflate(c.take(c.remaining())?,row_length.checked_mul(h).ok_or_else(truncated)?)?;
+        if compression==3 {unpredict(&mut plane,w,bps);}Some(plane)
+    } else {None};
     let counts=if compression==1 { let mut counts=Vec::with_capacity(h);for _ in 0..h {counts.push(if big {c.u32()? as usize}else{c.u16()? as usize});}counts } else { Vec::new() };
-    let mut row=if compression==1 {alloc(w,0)?}else{Vec::new()};
+    let mut row=if compression==1 {alloc(row_length,0)?}else{Vec::new()};
     for y in 0..h {
-        let bytes=if compression==1 { let data=c.take(counts[y])?;packbits(data,&mut row)?;row.as_slice() } else { c.take(w)? };
+        let bytes=if let Some(plane)=&zipped { &plane[y*row_length..(y+1)*row_length] }
+            else if compression==1 { let data=c.take(counts[y])?;packbits(data,&mut row)?;row.as_slice() } else { c.take(row_length)? };
         let document_y=bounds.top+y as i64;
         if rw>0 && rh>0 && document_y>=retained.top && document_y<retained.bottom {
             let x=usize::try_from(retained.left-bounds.left).map_err(|_|truncated())?;let iy=(document_y-retained.top) as usize;
-            out[iy*rw..(iy+1)*rw].copy_from_slice(bytes.get(x..x+rw).ok_or_else(truncated)?);
+            out[iy*rw*bps..(iy+1)*rw*bps].copy_from_slice(bytes.get(x*bps..(x+rw)*bps).ok_or_else(truncated)?);
         }
     }
     if c.remaining()!=0 { return Err(error("channel length does not match its pixel data")); }Ok(out)
 }
-fn decode_record(c:&mut Cursor,r:&mut Record,big:bool,convert:Option<&CmykConverter>)->Result<(),CommandError> {
+fn decode_record(c:&mut Cursor,r:&mut Record,big:bool,convert:Option<&CmykConverter>,depth:u16)->Result<(),CommandError> {
     let (w,h)=r.retained.dimensions()?;let n=w*h;
     let owns_pixels=r.owns_pixels();
-    let mut rgba=if owns_pixels && n>0 { alloc(n*4,0)? } else { Vec::new() };
+    // A 16-bit RGB layer stays a 16-bit layer; its mask, and CMYK, come in at 8 bits.
+    let deep=depth==16&&convert.is_none();
+    let mut rgba=if owns_pixels && n>0 && !deep { alloc(n*4,0)? } else { Vec::new() };
     for p in rgba.chunks_exact_mut(4) {p[3]=if convert.is_some(){0}else{255};}
+    let mut rgba16:Vec<u16>=Vec::new();
+    if owns_pixels && n>0 && deep {
+        rgba16.try_reserve_exact(n*4).map_err(|_|error("not enough memory to import this file"))?;rgba16.resize(n*4,0);
+        for p in rgba16.chunks_exact_mut(4) {p[3]=65535;}
+    }
     let mut alpha=if convert.is_some()&&!rgba.is_empty(){alloc(n,255)?}else{Vec::new()};
     for &(id,len) in &r.channels {
         let data=c.take(len)?;
         if id== -2 && r.has_mask && r.mask_flags&8==0 {
             let (mw,mh)=r.mask_retained.dimensions()?;
-            let plane=decode_plane(data,r.mask_bounds,r.mask_retained,big,r.mask_default)?;
+            let plane=high(decode_plane(data,r.mask_bounds,r.mask_retained,big,r.mask_default,depth)?,depth);
             if mw>0&&mh>0 { r.mask=Some(GrayRaster::from_bytes(mw as u32,mh as u32,plane)); }
         } else if owns_pixels&&(-1..=if convert.is_some(){3}else{2}).contains(&id) {
-            let plane=decode_plane(data,r.bounds,r.retained,big,if id== -1 {255}else{0})?;
+            let plane=decode_plane(data,r.bounds,r.retained,big,if id== -1 {255}else{0},depth)?;
+            if deep {
+                if !rgba16.is_empty() {let channel=if id== -1 {3}else{id as usize};for (p,v) in rgba16.chunks_exact_mut(4).zip(plane.chunks_exact(2)) {p[channel]=u16::from_be_bytes([v[0],v[1]]);}}
+                continue;
+            }
+            let plane=high(plane,depth);
             if convert.is_some()&&!rgba.is_empty(){if id== -1{alpha=plane;}else{for (p,v)in rgba.chunks_exact_mut(4).zip(plane){p[id as usize]=255-v;}}continue;}
             if !rgba.is_empty() {let channel=if id== -1 {3}else{id as usize};for (p,v) in rgba.chunks_exact_mut(4).zip(plane) {p[channel]=v;}}
         }
     }
+    if !rgba16.is_empty() { r.pixels=Some(Raster::from_rgba16(w as u32,h as u32,rgba16));return Ok(()); }
     if let Some(convert)=convert.filter(|_|!rgba.is_empty()){convert(&mut rgba,w as u32,h as u32)?;for(p,a)in rgba.chunks_exact_mut(4).zip(alpha){p[3]=a;}}
     if !rgba.is_empty() { for p in rgba.chunks_exact_mut(4) { for i in 0..3 {p[i]=((p[i] as u16*p[3] as u16+127)/255) as u8;} }r.pixels=Some(Raster::from_premultiplied(w as u32,h as u32,rgba)); }Ok(())
+}
+/// The flattened image, for a file with no layers: the first five channels' samples (colour and alpha), any more skipped.
+fn merged_planes(c:&mut Cursor,channels:usize,width:usize,height:usize,big:bool,depth:u16)->Result<Vec<Vec<u8>>,CommandError> {
+    let bps=if depth==16 {2}else{1};let row_length=width*bps;let keep=channels.min(5);
+    let compression=c.u16()?;if compression>3 {return Err(error("unsupported merged image compression"));}
+    let mut planes=Vec::new();
+    if compression>=2 {
+        let expected=channels.checked_mul(height).and_then(|v|v.checked_mul(row_length)).ok_or_else(truncated)?;
+        let mut all=inflate(c.take(c.remaining())?,expected)?;if compression==3 {unpredict(&mut all,width,bps);}
+        for ch in 0..keep {planes.push(all[ch*height*row_length..(ch+1)*height*row_length].to_vec());}
+        return Ok(planes);
+    }
+    let counts=if compression==1 {let mut rows=Vec::new();for _ in 0..channels*height {rows.push(if big {c.u32()? as usize}else{c.u16()? as usize});}rows}else{Vec::new()};
+    let mut row=if compression==1 {alloc(row_length,0)?}else{Vec::new()};
+    for ch in 0..channels {
+        let mut plane=if ch<keep {alloc(height*row_length,0)?}else{Vec::new()};
+        for y in 0..height {
+            let bytes=if compression==1 {packbits(c.take(counts[ch*height+y])?,&mut row)?;row.as_slice()}else{c.take(row_length)?};
+            if ch<keep {plane[y*row_length..(y+1)*row_length].copy_from_slice(bytes);}
+        }
+        if ch<keep {planes.push(plane);}
+    }
+    Ok(planes)
 }
 fn blend(key:&str)->Option<BlendMode> {Some(match key {
     "norm"|"pass"=>BlendMode::Normal,"mul "=>BlendMode::Multiply,"scrn"=>BlendMode::Screen,"over"=>BlendMode::Overlay,"dark"=>BlendMode::Darken,"lite"=>BlendMode::Lighten,
@@ -181,18 +244,28 @@ pub fn read_with_cmyk(bytes:&[u8],remaining_pixels:u64,remaining_masks:u64,conve
     if version!=1&&version!=2 {return Err(error("unsupported PSD/PSB version"));}let big=version==2;c.skip(6)?;let channels=c.u16()?;
     let height=c.u32()?;let width=c.u32()?;
     if width==0||height==0||width as i64>MAX_SIDE||height as i64>MAX_SIDE||width as u64*height as u64>MAX_PIXELS {return Err(error("canvas exceeds the 30,000-pixel side or 100 MP limit"));}
-    if c.u16()?!=8 {return Err(error("only 8-bit Photoshop documents are supported"));}let mode=c.u16()?;if mode!=3&&mode!=4{return Err(error("only RGB and CMYK Photoshop documents are supported"));}let convert=if mode==4{Some(converter.ok_or_else(||error("CMYK Photoshop import requires an ICC color converter"))?)}else{None};
-    let n=c.u32()? as usize;c.skip(n)?;let mut resources=c.section(false)?;let mut resolution=72.;
+    let depth=c.u16()?;if depth!=8&&depth!=16 {return Err(error("only 8-bit and 16-bit Photoshop documents are supported"));}let mode=c.u16()?;if mode!=3&&mode!=4{return Err(error("only RGB and CMYK Photoshop documents are supported"));}let convert=if mode==4{Some(converter.ok_or_else(||error("CMYK Photoshop import requires an ICC color converter"))?)}else{None};
+    let n=c.u32()? as usize;c.skip(n)?;let mut resources=c.section(false)?;let mut resolution=72.;let mut global_angle=120.;
     while resources.remaining()>=12 {if resources.key()?!="8BIM" {return Err(truncated());}let id=resources.u16()?;let n=resources.u8()? as usize;resources.skip(n)?;if (n+1)%2!=0 {resources.skip(1)?;}let mut data=resources.section(false)?;
-        if id==1005&&data.remaining()>=4 {resolution=(data.u32()? as f64/65536.).clamp(1.,9600.);}if data.bytes.len()%2!=0 {resources.skip(1)?;}}
+        if id==1005&&data.remaining()>=4 {resolution=(data.u32()? as f64/65536.).clamp(1.,9600.);}if id==1037&&data.remaining()>=4 {global_angle=data.i32()? as f64;}if data.bytes.len()%2!=0 {resources.skip(1)?;}}
     let mut section=c.section(big)?;let mut records=Vec::new();
     if section.remaining()>=if big {8}else{4} {let mut layers=section.section(big)?;
+        // A 16-bit file keeps its layers in an 'Lr16' block after the (empty) layer info and the global mask.
+        if layers.remaining()<2&&depth==16 {
+            if section.remaining()>=4 {let _=section.section(false)?;}
+            while section.remaining()>=12 {
+                let signature=section.key()?;if signature!="8BIM"&&signature!="8B64" {break;}let key=section.key()?;
+                let length=if signature=="8B64"||(big&&["LMsk","Lr16","Lr32","Layr","Mt16","Mt32","Mtrn","Alph","FMsk","lnk2","FEid","FXid","PxSD"].contains(&key)) {section.u64()? as usize}else{section.u32()? as usize};
+                let data=section.take(length)?;if key=="Lr16" {layers=Cursor::new(data);break;}
+                let pad=((4-length%4)%4).min(section.remaining());section.skip(pad)?;
+            }
+        }
         if layers.remaining()>=2 {let count=(layers.i16()? as i32).unsigned_abs() as usize;if count>MAX_LAYERS {return Err(error("too many layers"));}for _ in 0..count {records.push(read_record(&mut layers,big)?);}
             let sums=|rs:&[Record]|->Result<(u64,u64),CommandError>{let mut images=0;let mut masks=0;for r in rs {if r.owns_pixels() {images+=r.retained.pixels()?;}if r.has_mask {masks+=r.mask_retained.pixels()?;}}Ok((images,masks))};
             let (images,masks)=sums(&records)?;
             if images>remaining_pixels || masks>remaining_masks { for r in &mut records {r.retained=r.bounds.cropped(width,height);r.mask_retained=r.mask_bounds.cropped(width,height);r.cropped=r.retained.pixels()?!=r.bounds.pixels()?||r.mask_retained.pixels()?!=r.mask_bounds.pixels()?;}
                 let (images,masks)=sums(&records)?;if images>remaining_pixels||masks>remaining_masks {return Err(error("layers or masks exceed the remaining 100 MP document budget"));}}
-            for r in &mut records {decode_record(&mut layers,r,big,convert)?;}
+            for r in &mut records {decode_record(&mut layers,r,big,convert,depth)?;}
         }
     }
     let mut reserved_images=records.iter().filter(|r|r.section==0).filter_map(|r|r.pixels.as_ref()).map(|p|p.width as u64*p.height as u64).sum::<u64>();
@@ -206,12 +279,16 @@ pub fn read_with_cmyk(bytes:&[u8],remaining_pixels:u64,remaining_masks:u64,conve
         let mut layer=if let Some(p)=r.pixels.take().filter(|_|!group) {Layer::with_pixels(&r.name,p,r.retained.origin())}else{Layer::blank(&r.name,document.size())};
         if group {layer.id=groups.pop().ok_or_else(||error("unbalanced folder records"))?;layer.is_group=true;if let Some(rect)=semantics::artboard(&r.extra){artboard_bounds.push((layer.id,rect));}}
         layer.parent_id=groups.last().copied();layer.visible=!r.hidden;
-        let effects=has(&r,&["lfx2","lrFX","lmfx"]);
-        layer.opacity=r.opacity as f64/255.*if effects {1.}else{r.fill as f64/255.};
+        let effects=has(&r,&["lfx2","lrFX","lmfx"]);let mut effect_notes=Vec::new();let mut imported_effects=false;
+        // Photoshop's effects come across (Mac 1.9) with the layer's Fill; what could not is listed in the report.
+        let parsed=semantics::effects(&r.extra,r.fill,global_angle);let listed=parsed.is_some();
+        if let Some((fx,fx_notes))=parsed {effect_notes=fx_notes;if !fx.is_empty() {layer.extra.effects=Some(fx);imported_effects=true;}}
+        layer.opacity=r.opacity as f64/255.*if effects&&(imported_effects||!listed) {1.}else{r.fill as f64/255.};
         let mut notes=Vec::new();if r.cropped {notes.push("Pixels outside the canvas were cropped so the file fits in memory.".to_string());}
         if group {if r.blend!="pass"&&r.blend!="norm" {notes.push(format!("Folder blend mode '{}' was converted to pass-through.",r.blend));}}
         else if let Some(mode)=blend(&r.blend) {layer.blend_mode=mode;}else{notes.push(format!("Blend mode '{}' was converted to Normal.",r.blend));}
-        if effects {notes.push("Photoshop layer effects were discarded; appearance may differ.".into());}
+        if effects&&!listed {notes.push("Photoshop layer effects were discarded; appearance may differ.".into());}
+        notes.extend(effect_notes);
         if has(&r,&["SoLd","SoLE"]) {notes.push("The smart object was rasterized; linked contents are not editable.".into());}
         if !group&&has(&r,&["TySh","tySh","txt2"]) {if let Some((style,text_notes))=semantics::text(&r.extra).filter(|_|layer.pixels.is_some()) {layer.extra.text=Some(style);notes.extend(text_notes);}else{notes.push("The text layer was imported as pixels; editable text conversion is unavailable for this record.".into());}}
         else if !group&&has(&r,&["vmsk","vsms","vogk"]) {if let Some((spec,color,shape_notes))=semantics::shape(&r.extra) {
@@ -243,13 +320,24 @@ pub fn read_with_cmyk(bytes:&[u8],remaining_pixels:u64,remaining_masks:u64,conve
     if document.layers.is_empty() {
         if channels<if convert.is_some(){4}else{3}||channels>56 {return Err(error("invalid merged channel count"));}
         let n=width as usize*height as usize;if n as u64>remaining_pixels {return Err(error("merged image exceeds the remaining document budget"));}
-        let compression=c.u16()?;if compression>1 {return Err(error("unsupported merged image compression"));}
-        let counts=if compression==1 {let mut rows=Vec::new();for _ in 0..channels as usize*height as usize {rows.push(if big {c.u32()? as usize}else{c.u16()? as usize});}rows}else{Vec::new()};
-        let mut rgba=alloc(n*4,0)?;for p in rgba.chunks_exact_mut(4) {p[3]=if convert.is_some(){0}else{255};}let mut alpha=if convert.is_some(){alloc(n,255)?}else{Vec::new()};let mut row=alloc(width as usize,0)?;
-        for ch in 0..channels as usize {for y in 0..height as usize {let bytes=if compression==1 {let bytes=c.take(counts[ch*height as usize+y])?;packbits(bytes,&mut row)?;row.as_slice()}else{c.take(width as usize)?};if ch<4 {for (x,&v) in bytes.iter().enumerate() {rgba[(y*width as usize+x)*4+ch]=if convert.is_some(){255-v}else{v};}}else if convert.is_some()&&ch==4{alpha[y*width as usize..(y+1)*width as usize].copy_from_slice(bytes);}}}
-        if let Some(convert)=convert{convert(&mut rgba,width,height)?;for(p,a)in rgba.chunks_exact_mut(4).zip(alpha){p[3]=a;}}
-        for p in rgba.chunks_exact_mut(4) {for i in 0..3 {p[i]=((p[i] as u16*p[3] as u16+127)/255) as u8;}}
-        document.layers.push(Layer::with_pixels("Merged image",Raster::from_premultiplied(width,height,rgba),Point{x:0.,y:0.}));
+        let planes=merged_planes(&mut c,channels as usize,width as usize,height as usize,big,depth)?;
+        let raster=if depth==16&&convert.is_none() {
+            let mut straight=vec![0u16;n*4];for p in straight.chunks_exact_mut(4) {p[3]=65535;}
+            for (ch,plane) in planes.iter().enumerate().take(4) {for (p,v) in straight.chunks_exact_mut(4).zip(plane.chunks_exact(2)) {p[ch]=u16::from_be_bytes([v[0],v[1]]);}}
+            Raster::from_rgba16(width,height,straight)
+        } else {
+            let planes:Vec<Vec<u8>>=planes.into_iter().map(|p|high(p,depth)).collect();
+            let mut rgba=alloc(n*4,0)?;for p in rgba.chunks_exact_mut(4) {p[3]=if convert.is_some(){0}else{255};}
+            let mut alpha=if convert.is_some(){alloc(n,255)?}else{Vec::new()};
+            for (ch,plane) in planes.iter().enumerate() {
+                if ch<4 {for (p,&v) in rgba.chunks_exact_mut(4).zip(plane) {p[ch]=if convert.is_some(){255-v}else{v};}}
+                else if convert.is_some()&&ch==4 {alpha.copy_from_slice(plane);}
+            }
+            if let Some(convert)=convert{convert(&mut rgba,width,height)?;for(p,a)in rgba.chunks_exact_mut(4).zip(alpha){p[3]=a;}}
+            for p in rgba.chunks_exact_mut(4) {for i in 0..3 {p[i]=((p[i] as u16*p[3] as u16+127)/255) as u8;}}
+            Raster::from_premultiplied(width,height,rgba)
+        };
+        document.layers.push(Layer::with_pixels("Merged image",raster,Point{x:0.,y:0.}));
     }
     if document.used_pixels()>remaining_pixels||document.used_mask_pixels()>remaining_masks {return Err(error("converted layers exceed the remaining document budget"));}
     document.active_layer_id=document.layers.iter().rev().find(|l|!l.is_group).map(|l|l.id);

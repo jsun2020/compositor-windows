@@ -5,7 +5,7 @@ import {useEffect,useState} from "react";
 import {useEditor} from "../state/store";
 import {Sheet} from "./Sheet";
 
-const formats = ["PNG", "PNG16", "JPEG", "TIFF", "EXR", "PDF", "ChannelPack", "GIF", "PSD"] as const;
+const formats = ["PNG", "PNG16", "JPEG", "WebP", "TIFF", "EXR", "PDF", "ChannelPack", "GIF", "PSD"] as const;
 type Format = typeof formats[number];
 function savedFormat(): Format {
   try { return formats.find(f => f === localStorage.getItem("compositor.exportFormat")) ?? "PNG"; }
@@ -37,7 +37,7 @@ export function ExportAsSheet(){
   },[valid,w,h,format,quality,background,channels,gifLoop,d?.id,s.engine,cmyk,canPrint,color.revision]);
   const save=async()=>{
     if(!valid||!canPrint||!d||!s.bridge||!s.engine||saving)return;setSaving(true);s.setBusy(true);
-    try{const path=await s.bridge.pickExportFile(d.path?s.bridge.baseName(d.path):s.untitledNames[d.id]??"Untitled",format==="PSD"?"psd":format==="GIF"?"gif":format==="JPEG"?"jpg":format==="PDF"?"pdf":format==="EXR"?"exr":format==="TIFF"?"tif":"png");if(!path)return;
+    try{const path=await s.bridge.pickExportFile(d.path?s.bridge.baseName(d.path):s.untitledNames[d.id]??"Untitled",format==="PSD"?"psd":format==="GIF"?"gif":format==="JPEG"?"jpg":format==="PDF"?"pdf":format==="EXR"?"exr":format==="TIFF"?"tif":format==="WebP"?"webp":"png");if(!path)return;
       await new Promise<void>(resolve=>requestAnimationFrame(()=>resolve()));
       const bytes=cmyk&&printFormat?await s.bridge.exportCmyk!(s.engine.exportAs(d.id,{...options,format:"PNG"}),color.profile!.path,format,quality/100,d.resolution):s.engine.exportAs(d.id,options);await s.bridge.writeFile(path,bytes);
       try { localStorage.setItem("compositor.exportFormat", format); } catch { /* Optional preference. */ }
@@ -53,6 +53,7 @@ export function ExportAsSheet(){
     <label><input type="checkbox" aria-label="Lock Proportions" checked={locked} disabled={saving} onChange={e=>setLocked(e.target.checked)}/> Lock Proportions</label></>}
     {format==="GIF"&&<><label><input type="checkbox" aria-label="Loop forever" checked={gifLoop} disabled={saving} onChange={e=>setGifLoop(e.target.checked)}/> Loop forever</label><p>Visible animation layers share one timeline; shorter tracks hold their last frame. Export supports 4096 frames and 100 megapixels across all frames.</p></>}
     {format==="JPEG"&&<label>Quality <input type="number" aria-label="Quality" min={1} max={100} value={quality} disabled={saving} onChange={e=>setQuality(Math.min(100,Math.max(1,Number(e.target.value))))}/>%</label>}
+    {format==="WebP"&&<p>WebP is saved lossless: every pixel and the transparency come out exactly as shown.</p>}
     {format!=="ChannelPack"&&format!=="PSD"&&<label>Background <select aria-label="Export Background" value={cmyk&&background==="Transparent"?"White":background} disabled={saving} onChange={e=>setBackground(e.target.value)}>{(format==="JPEG"||cmyk?["White","Black"]:["Transparent","White","Black"]).map(b=><option key={b}>{b}</option>)}</select></label>}
     {format==="ChannelPack"&&<>{["Red","Green","Blue","Alpha"].map((name,i)=><label key={name}>{name} <select aria-label={`${name} Source`} value={channels[i]} disabled={saving} onChange={e=>setChannels(old=>old.map((v,k)=>k===i?e.target.value:v))}><option value="Black">Black</option><option value="White">White</option>{d.layers.map(l=><option key={l.id} value={l.id}>{l.name}</option>)}</select></label>)}<p>Each source is read as grayscale over black. The preview shows RGB; exported alpha keeps the color data even where it is zero.</p></>}
     {url&&valid&&<img className="export-preview" data-testid="export-preview" src={url} alt="Export preview"/>}

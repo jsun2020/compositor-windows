@@ -103,3 +103,60 @@ fn artboards_open_in_file_order_with_shifted_contents_and_no_outside_layers(){
         if std::env::var_os("WRITE_MAC157_PSD_FIXTURE").is_some()&&key==b"artb"{std::fs::write(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/mac157/artboards.psd"),bytes).unwrap();}
     }
 }
+
+// ---- Photoshop layer effects and Fill (Mac 1.9) ----
+fn dbl(v:f64)->Vec<u8>{v.to_be_bytes().to_vec()}
+fn amount(unit:&str,v:f64)->Vec<u8>{[unit.as_bytes(),&v.to_be_bytes()].concat()}
+fn named(a:&str,b:&str)->Vec<u8>{let mut v=Vec::new();identifier(&mut v,a);identifier(&mut v,b);v}
+fn rgb(r:f64,g:f64,b:f64)->Vec<u8>{descriptor(vec![("Rd  ","doub",dbl(r)),("Grn ","doub",dbl(g)),("Bl  ","doub",dbl(b))])}
+fn lfx(fields:Vec<(&str,&str,Vec<u8>)>)->Vec<u8>{let mut v=vec![0,0,0,0];v.extend(versioned(descriptor(fields)));v}
+fn with_effects(fill:Option<u8>,fields:Vec<(&str,&str,Vec<u8>)>)->FixtureLayer{
+    let mut layer=pixel("Styled");block(&mut layer.extra,b"lfx2",&lfx(fields));if let Some(fill)=fill {block(&mut layer.extra,b"iOpa",&[fill]);}layer
+}
+fn drop_shadow()->(&'static str,&'static str,Vec<u8>){("DrSh","Objc",descriptor(vec![("enab","bool",vec![1]),("Clr ","Objc",rgb(255.,0.,51.)),("Opct","UntF",amount("#Prc",50.)),("uglg","bool",vec![0]),("lagl","UntF",amount("#Ang",90.)),("Dstn","UntF",amount("#Pxl",5.)),("blur","UntF",amount("#Pxl",4.))]))}
+fn outside_stroke()->(&'static str,&'static str,Vec<u8>){("FrFX","Objc",descriptor(vec![("enab","bool",vec![1]),("PntT","enum",named("FrFl","SClr")),("Styl","enum",named("FStl","OutF")),("Sz  ","UntF",amount("#Pxl",3.)),("Clr ","Objc",rgb(0.,255.,0.)),("Opct","UntF",amount("#Prc",100.))]))}
+#[test]fn photoshop_effects_come_across_with_the_layers_fill(){
+    let layer=with_effects(Some(128),vec![("masterFXSwitch","bool",vec![1]),drop_shadow(),outside_stroke()]);
+    for big in [false,true]{
+        let imported=psd::read(&fixture(big,true,std::slice::from_ref(&layer)),MAX_PIXELS,MAX_PIXELS).unwrap();let l=&imported.document.layers[0];
+        let fx=l.extra.effects.as_ref().expect("effects");
+        let shadow=fx.shadow.as_ref().unwrap();
+        assert_eq!((shadow.angle,shadow.distance,shadow.blur,shadow.opacity,shadow.enabled),(90.,5.,4.,0.5,Some(true)));
+        assert_eq!((shadow.red,shadow.green,shadow.blue),(1.,0.,0.2));
+        let stroke=fx.stroke.as_ref().unwrap();assert_eq!((stroke.size,stroke.inside,stroke.green),(3.,false,1.));
+        assert_eq!(fx.fill.as_ref().unwrap().opacity,128./255.);
+        // Fill is the effect's, so the layer's own opacity is the file's Opacity alone.
+        assert_eq!(l.opacity,200./255.);
+        assert!(!imported.conversions.iter().any(|c|c.message.contains("discarded")));
+        let reopened=open_package(&save_package(&imported.document).unwrap()).unwrap();assert_eq!(reopened.layers[0].extra.effects,l.extra.effects);
+        assert_eq!(imported.document.manifest().version,24);
+    }
+}
+#[test]fn effects_switched_off_stay_listed_and_hidden(){
+    let layer=with_effects(None,vec![("masterFXSwitch","bool",vec![0]),drop_shadow()]);
+    let imported=psd::read(&fixture(false,true,&[layer]),MAX_PIXELS,MAX_PIXELS).unwrap();
+    assert_eq!(imported.document.layers[0].extra.effects.as_ref().unwrap().shadow.as_ref().unwrap().enabled,Some(false));
+    assert!(imported.document.layers[0].extra.effects.as_ref().unwrap().fill.is_none(),"no Fill below 100% was set");
+}
+#[test]fn effects_that_cannot_come_across_are_reported_and_fill_alone_is_just_opacity(){
+    let bevel=("ebbl","Objc",descriptor(vec![("enab","bool",vec![1])]));
+    let layer=with_effects(Some(128),vec![bevel]);
+    let imported=psd::read(&fixture(false,true,&[layer]),MAX_PIXELS,MAX_PIXELS).unwrap();let l=&imported.document.layers[0];
+    assert!(l.extra.effects.is_none());
+    assert!((l.opacity-200./255.*128./255.).abs()<1e-9,"no effect to keep, so Fill fades the layer like opacity");
+    assert!(imported.conversions.iter().any(|c|c.message.contains("Bevel & Emboss isn't supported")),"{:?}",imported.conversions);
+    let gradient=("FrFX","Objc",descriptor(vec![("enab","bool",vec![1]),("PntT","enum",named("FrFl","GrFl")),("Sz  ","UntF",amount("#Pxl",3.))]));
+    let layer=with_effects(None,vec![gradient,drop_shadow()]);
+    let imported=psd::read(&fixture(false,true,&[layer]),MAX_PIXELS,MAX_PIXELS).unwrap();
+    assert!(imported.document.layers[0].extra.effects.as_ref().unwrap().stroke.is_none());
+    assert!(imported.conversions.iter().any(|c|c.message.contains("gradient or pattern stroke")));
+}
+#[test]fn a_center_stroke_becomes_an_outside_stroke_half_as_wide_and_global_light_is_followed(){
+    let center=("FrFX","Objc",descriptor(vec![("enab","bool",vec![1]),("PntT","enum",named("FrFl","SClr")),("Styl","enum",named("FStl","CtrF")),("Sz  ","UntF",amount("#Pxl",5.)),("Clr ","Objc",rgb(0.,0.,0.))]));
+    let imported=psd::read(&fixture(false,true,&[with_effects(None,vec![center])]),MAX_PIXELS,MAX_PIXELS).unwrap();
+    assert_eq!(imported.document.layers[0].extra.effects.as_ref().unwrap().stroke.as_ref().unwrap().size,3.);
+    assert!(imported.conversions.iter().any(|c|c.message.contains("center stroke")));
+    let global=("DrSh","Objc",descriptor(vec![("Clr ","Objc",rgb(0.,0.,0.)),("uglg","bool",vec![1]),("lagl","UntF",amount("#Ang",10.)),("Dstn","UntF",amount("#Pxl",2.))]));
+    let imported=psd::read(&fixture(false,true,&[with_effects(None,vec![global])]),MAX_PIXELS,MAX_PIXELS).unwrap();
+    assert_eq!(imported.document.layers[0].extra.effects.as_ref().unwrap().shadow.as_ref().unwrap().angle,120.,"Photoshop's global light, 120 degrees when the file doesn't say");
+}

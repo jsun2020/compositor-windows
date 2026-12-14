@@ -83,7 +83,7 @@ export class EngineClient {
   }
   exportLayerPng(doc: string, layer: string): Uint8Array | undefined { return this.wasm.export_layer_png(doc,layer); }
   exportPng(doc: string): Uint8Array { return this.wasm.export_png(doc); }
-  exportAs(doc:string,options:{width:number;height:number;format:"PNG"|"JPEG"|"PDF"|"PNG16"|"EXR"|"TIFF"|"ChannelPack"|"GIF"|"PSD";quality:number;background:[number,number,number]|null;gifLoop?:boolean;channelSources?:({kind:"Black"|"White"}|{kind:"Layer";id:string})[]},preview=0):Uint8Array{return this.wasm.export_as(doc,JSON.stringify(options),preview);}
+  exportAs(doc:string,options:{width:number;height:number;format:"PNG"|"JPEG"|"WebP"|"PDF"|"PNG16"|"EXR"|"TIFF"|"ChannelPack"|"GIF"|"PSD";quality:number;background:[number,number,number]|null;gifLoop?:boolean;channelSources?:({kind:"Black"|"White"}|{kind:"Layer";id:string})[]},preview=0):Uint8Array{return this.wasm.export_as(doc,JSON.stringify(options),preview);}
   gifThumbnail(doc:string,layer:string,index:number):Uint8Array{return this.wasm.gif_thumbnail(doc,layer,index);}
   copyLayersToProject(source:string,ids:string[],destination:string|null,at:{x:number;y:number}|null=null):{document:string;selected:string[]}{
     return JSON.parse(this.wasm.copy_layers_to_project(source,JSON.stringify(ids),destination,at?.x,at?.y));

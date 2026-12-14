@@ -11,6 +11,7 @@ pub enum ExportFormat {
     EXR,
     TIFF,
     JPEG,
+    WebP,
     PDF,
     PSD,
 }
@@ -147,6 +148,7 @@ pub fn encode(
     match o.format {
         ExportFormat::PNG16=>Ok(encode_deep_png(&raster.to_depth(PixelDepth::Sixteen),resolution)?),
         ExportFormat::EXR=>Ok(encode_exr(&raster)?),
+        ExportFormat::WebP=>Ok(encode_webp(&raster)?),
         ExportFormat::TIFF=>tiff_image(&raster,resolution),
         _=>pdf(&raster, resolution),
     }

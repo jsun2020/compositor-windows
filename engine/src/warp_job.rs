@@ -113,7 +113,7 @@ impl WarpJob {
             points: dabs,
             color: [0.0; 4],
             erasing: false,
-            operation: BrushOperation::Paint,
+            operation: BrushOperation::Paint, kind: BrushKind::Airbrush, from_pen: false,
         };
         let (rect, coverage) =
             ops::brush::coverage(&brush, &self.document, &self.clips, grid.transform, w, h);

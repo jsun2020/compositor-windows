@@ -78,7 +78,7 @@ fn brush_growth_keeps_unpainted_deep_samples_and_undo_restores_grid() {
     engine.import_image(Some(id),&encode_deep_png(&source,72.).unwrap(),"Deep",Some(Point{x:6.,y:6.})).unwrap();
     let layer=engine.document(id).unwrap().layers[0].id;
     let original=engine.document(id).unwrap().layers[0].clone();
-    engine.execute(id,Command::BrushStroke{id:layer,mask:false,brush:BrushSpec{ pressures:vec![],pressure_size:false,pressure_opacity:false,diameter:2.,hardness:1.,opacity:1.,points:vec![Point{x:1.,y:1.}],color:[1.,0.,0.,1.],erasing:false,operation:BrushOperation::Paint}}).unwrap();
+    engine.execute(id,Command::BrushStroke{id:layer,mask:false,brush:BrushSpec{ pressures:vec![],pressure_size:false,pressure_opacity:false,diameter:2.,hardness:1.,opacity:1.,points:vec![Point{x:1.,y:1.}],color:[1.,0.,0.,1.],erasing:false,operation:BrushOperation::Paint,kind:BrushKind::Airbrush,from_pen:false}}).unwrap();
     let painted=engine.document(id).unwrap().layers[0].pixels.as_ref().unwrap();
     assert_eq!(painted.depth(),PixelDepth::Sixteen);
     assert!(painted.width>2);

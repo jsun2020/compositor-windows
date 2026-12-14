@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from "react";
 import { useEditor } from "../state/store";
 import { adjustTitle, defaultFilterParams, resetAdjustment } from "../state/adjust-edit";
+import { hasPanelUndo } from "../state/panel-undo";
 import { LevelsPanel } from "./LevelsPanel";
 import { CurvesPanel } from "./CurvesPanel";
 import { HueSaturationPanel } from "./HueSaturationPanel";
@@ -27,6 +28,19 @@ export function AdjustPanel() {
   useEffect(() => {
     if (!edit) return;
     const key = (e: KeyboardEvent) => {
+      // Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y in one of the panel's fields: the field gives up its typing first
+      // (so it shows the settings undone) and the panel undoes its own settings. Elsewhere the app's
+      // shortcut does the same (`undo` in store.ts); fields are the one place it stands aside.
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.target instanceof HTMLInputElement && e.target.closest('[data-testid="adjust-panel"]') && hasPanelUndo(edit)) {
+        const k = e.key.toLowerCase();
+        if (k === "z" || k === "y") {
+          e.preventDefault();
+          e.target.blur();
+          const st = useEditor.getState();
+          if (k === "y" || e.shiftKey) st.redoPanelChange(); else st.undoPanelChange();
+          return;
+        }
+      }
       const ownsEnter = e.target instanceof HTMLElement && OWN_ENTER.has(e.target.tagName);
       if (e.key === "Escape") { e.preventDefault(); useEditor.getState().cancelAdjust(); }
       if (e.key === "Enter" && !ownsEnter) { e.preventDefault(); useEditor.getState().commitAdjust(); }

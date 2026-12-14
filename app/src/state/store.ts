@@ -14,6 +14,7 @@ import { reorderedTabs } from "./tab-reorder";
 import type { AdjustEdit, SampleMode } from "./adjust-edit";
 import { defaultFilterLayerSettings } from "./filter-layers";
 import { defaultAdjustment, defaultFilterParams, isAdjustIdentity, isFilterKind, previewRequestFor,effectiveFilterParams } from "./adjust-edit";
+import { currentPress, hasPanelUndo, keyedField, recordPanelChange, redoPanelStep, undoPanelStep, watchPresses } from "./panel-undo";
 import { DEFAULT_BANDS, centeredOn, defaultHsv, excludeHue, hueOf, includeHue } from "../tools/hue-band";
 import { DEFAULT_SHAPE, nextShapeKind, shapeSpec, type ShapeDraft, type ShapeOptions } from "../tools/shape-draft";
 import { DEFAULT_GRADIENT, gradientSpec, hasLine, type GradientEdit, type GradientOptions } from "./gradient-edit";
@@ -284,6 +285,10 @@ export interface EditorStore {
   previewSettling(): boolean;
   commitAdjust(): void;
   cancelAdjust(): void;
+  /** Steps an open filter's or Hue/Saturation's settings back, or on again, in the panel's own undo (the
+   * document's history waits until it closes). */
+  undoPanelChange(): void;
+  redoPanelChange(): void;
   setSelectionOptions(patch: Partial<SelectionOptions>): void;
   setSelectionDraft(draft: SelectionDraft | null): void;
   /** Sends the draft's outline to the engine as one SelectShape and drops the draft. */
@@ -411,6 +416,7 @@ export const useEditor = create<EditorStore>((set, get) => ({
       const [lo,hi]=key==="diameter"?[1,2000]:key==="opacity"||key==="strength"?[0.01,1]:key==="hardness"?[0,1]:key==="blurRadius"?[0.5,50]:[0,100];
       next[key]=Math.min(hi,Math.max(lo,v));
     }
+    if(patch.kind&&["Airbrush","Pen","Pencil"].includes(patch.kind))next.kind=patch.kind;
     if(typeof patch.pressureSize==="boolean")next.pressureSize=patch.pressureSize;
     if(typeof patch.pressureOpacity==="boolean")next.pressureOpacity=patch.pressureOpacity;
     if(typeof patch.aligned==="boolean")next.aligned=patch.aligned;
@@ -772,11 +778,16 @@ export const useEditor = create<EditorStore>((set, get) => ({
   // Like Photoshop, the first Undo discards a pending gradient; a Redo drops it too (`undo`, `restore`).
   undo: () => {
     if(get().brushDraft){cancelBrush();return;}
+    // An open filter or Hue/Saturation panel undoes its own settings, not the document's history.
+    const panel = get().adjustEdit;
+    if (panel && hasPanelUndo(panel)) { if (!get().working) get().undoPanelChange(); return; }
     if (get().panelOwnsDocument() || get().working) return;
     if (get().gradientEdit) { get().cancelGradient(); return; }
     const { engine, activeId } = get(); if (engine && activeId) { engine.undo(activeId); get().refresh(activeId); }
   },
   redo: () => {
+    const panel = get().adjustEdit;
+    if (panel && hasPanelUndo(panel)) { if (!get().working) get().redoPanelChange(); return; }
     if (get().panelOwnsDocument() || get().working) return;
     const { activeId, documents } = get();
     const doc = activeId ? documents[activeId] : null;
@@ -1028,6 +1039,7 @@ export const useEditor = create<EditorStore>((set, get) => ({
     const editing = target === "adjustmentLayer";
     if (editing ? !layer.adjustment : !get().canAdjust(kind)) return false;
     const requestId = ++histogramRequestId;
+    watchPresses();
     const filter = !editing && isFilterKind(kind as string);
     const adjustment = filter ? null : (editing ? layer.adjustment! : defaultAdjustment(kind as AdjustmentKind));
     // A destructive Gradient Map starts from the image's foreground and background (Filters.swift:490).
@@ -1101,7 +1113,22 @@ export const useEditor = create<EditorStore>((set, get) => ({
   },
   updateAdjust: (patch) => {
     const edit = get().adjustEdit; if (!edit) return;
-    set({ adjustEdit: { ...edit, ...patch } });
+    const next = { ...edit, ...patch };
+    // Only settings are steps of the panel's undo (not the Camera Raw view toggles).
+    set({ adjustEdit: patch.adjustment !== undefined || patch.params !== undefined
+      ? recordPanelChange(edit, next, { press: currentPress(), now: Date.now(), target: keyedField() }) : next });
+    get().applyAdjustPreview(true);
+  },
+  undoPanelChange: () => {
+    const edit = get().adjustEdit, back = edit && undoPanelStep(edit);
+    if (!back) return;
+    set({ adjustEdit: back });
+    get().applyAdjustPreview(true);
+  },
+  redoPanelChange: () => {
+    const edit = get().adjustEdit, on = edit && redoPanelStep(edit);
+    if (!on) return;
+    set({ adjustEdit: on });
     get().applyAdjustPreview(true);
   },
   setAdjustPreview: (preview) => { const e = get().adjustEdit; if (!e) return; set({ adjustEdit: { ...e, preview } }); get().applyAdjustPreview(); },

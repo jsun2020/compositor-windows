@@ -154,6 +154,9 @@ impl Document {
         }
         for adjustment in self.layers.iter().filter_map(|l|l.extra.adjustment.as_ref()) {m.version=m.version.max(adjustment.minimum_version());}
         if self.layers.iter().any(|l| l.extra.gif.is_some()) { m.version = m.version.max(17); }
+        // A movie link rides along in a layer's unknown keys; the Mac refuses one under version 23.
+        if self.layers.iter().any(|l| l.extra.unknown.contains_key("movie")) { m.version = m.version.max(crate::manifest::MOVIE_VERSION); }
+        if self.layers.iter().any(|l| l.extra.effects.as_ref().is_some_and(|e| e.fill.is_some())) { m.version = m.version.max(crate::manifest::FILL_VERSION); }
         m.resolution = Some(self.resolution);
         m.guides = if self.guides.is_empty() { None } else { Some(self.guides.clone()) };
         m.unknown = self.unknown.clone();

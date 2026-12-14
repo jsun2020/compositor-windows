@@ -2,7 +2,7 @@ use compositor_engine::*;
 use uuid::Uuid;
 fn p(x:f64,y:f64)->Point{Point{x,y}}
 fn setup()->(Engine,Uuid,Uuid){let mut e=Engine::new();let doc=e.new_document(80,64,true).unwrap();let id=e.document(doc).unwrap().active_layer_id.unwrap();(e,doc,id)}
-fn stroke(points:Vec<Point>)->BrushSpec{BrushSpec{ pressures:vec![],pressure_size:false,pressure_opacity:false,diameter:12.0,hardness:1.0,opacity:0.5,points,color:[1.0,0.0,0.0,1.0],erasing:false,operation:BrushOperation::Paint}}
+fn stroke(points:Vec<Point>)->BrushSpec{BrushSpec{ pressures:vec![],pressure_size:false,pressure_opacity:false,diameter:12.0,hardness:1.0,opacity:0.5,points,color:[1.0,0.0,0.0,1.0],erasing:false,operation:BrushOperation::Paint,kind:BrushKind::Airbrush,from_pen:false}}
 fn paint(e:&mut Engine,doc:Uuid,id:Uuid,mask:bool,s:BrushSpec){e.execute(doc,Command::BrushStroke{id,mask,brush:s}).unwrap();}
 fn image(e:&Engine,doc:Uuid)->Raster{e.composite(doc,Rect{x:0.0,y:0.0,width:80.0,height:64.0},80,64).unwrap()}
 fn select(e:&mut Engine,doc:Uuid,x:f64,y:f64,w:f64,h:f64){e.execute(doc,Command::SelectShape{kind:SelectionShape::Rectangle,points:vec![p(x,y),p(x+w,y),p(x+w,y+h),p(x,y+h)],mode:SelectionMode::Replace,antialiased:false}).unwrap();}
@@ -16,7 +16,7 @@ fn one_stroke_caps_opacity_and_allocates_only_its_footprint(){
 #[test]
 fn eraser_selection_and_soft_tip_are_bounded(){
     let(mut e,doc,id)=setup();let mut s=stroke(vec![p(32.0,32.0)]);s.diameter=30.0;s.opacity=1.0;s.hardness=0.0;paint(&mut e,doc,id,false,s.clone());
-    let before=image(&e,doc);assert!(before.pixel(32,32)[3]>before.pixel(42,32)[3]);assert_eq!(before.pixel(48,32),[0;4]);
+    let before=image(&e,doc);assert!(before.pixel(32,32)[3]>before.pixel(42,32)[3]);assert!(before.pixel(48,32)[3]>0&&before.pixel(48,32)[3]<before.pixel(42,32)[3],"a soft tip keeps a faint fringe past the nominal 15 px radius (Mac 1.7.2)");assert_eq!(before.pixel(54,32),[0;4]);
     select(&mut e,doc,30.0,30.0,4.0,4.0);s.erasing=true;s.hardness=1.0;paint(&mut e,doc,id,false,s);
     let erased=image(&e,doc);assert_eq!(erased.pixel(32,32),[0;4]);assert_eq!(erased.pixel(35,32),before.pixel(35,32));
     e.undo(doc).unwrap();assert_eq!(image(&e,doc).bytes(),before.bytes());

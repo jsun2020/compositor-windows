@@ -109,7 +109,58 @@ fn glow(sigma: f32) -> GlowPass { GlowPass { sigma, color: [1.0, 0.9, 0.2], opac
 fn all_six(sigma: f32, reach: usize, inside: bool) -> EffectPasses {
     EffectPasses { stroke: Some(stroke(reach, inside)), shadow: Some(shadow(-7.3, 11.6, sigma)), overlay: Some(OVERLAY),
         inner_shadow: Some(ShadowPass { dx: 4.25, dy: -3.5, sigma: sigma * 0.6, color: [0.2, 0.0, 0.0], opacity: 0.7 }),
-        outer_glow: Some(glow(sigma * 0.8)), inner_glow: Some(GlowPass { sigma: sigma * 0.5, color: [1.0, 1.0, 1.0], opacity: 0.6 }) }
+        outer_glow: Some(glow(sigma * 0.8)), inner_glow: Some(GlowPass { sigma: sigma * 0.5, color: [1.0, 1.0, 1.0], opacity: 0.6 }), fill: None }
+}
+
+#[test]
+fn fill_fades_the_pixels_and_leaves_the_effects_as_the_metal_transcription_does() {
+    let fixtures = [("blob", blob(53, 37), 53, 37), ("translucent rect", rect(41, 29, [150, 90, 20, 200]), 41, 29)];
+    for (name, px, w, h) in &fixtures {
+        for fill in [0.0f32, 0.3, 0.75] {
+            let p = EffectPasses { fill: Some(fill), ..all_six(5.0, 6, false) };
+            assert_eq!(worst(&render(px, *w, *h, 40, &p), &metal::render(px, *w, *h, 40, &p)), 0, "{name}: fill {fill}");
+        }
+    }
+}
+
+#[test]
+fn fill_at_zero_leaves_only_the_stroke_and_fill_at_one_changes_nothing() {
+    let (w, h, inset) = (20, 20, 8);
+    let px = rect(w, h, [255, 0, 0, 255]);
+    let stroke_only = EffectPasses { stroke: Some(StrokePass { reach: 6, inside: false, color: [0.0, 1.0, 0.0], opacity: 1.0 }), ..Default::default() };
+    let gone = render(&px, w, h, inset, &EffectPasses { fill: Some(0.0), ..stroke_only });
+    let pw = w + 2 * inset;
+    assert_eq!(at(&gone, pw, inset + 10, inset + 10), [0, 0, 0, 0], "the pixels are gone");
+    assert_eq!(at(&gone, pw, inset - 3, inset + 10), [0, 255, 0, 255], "the stroke stays");
+    let whole = render(&px, w, h, inset, &stroke_only);
+    assert_eq!(render(&px, w, h, inset, &EffectPasses { fill: Some(1.0), ..stroke_only }), whole, "1 fades nothing");
+    assert_eq!(at(&whole, pw, inset + 10, inset + 10), [255, 0, 0, 255]);
+}
+
+#[test]
+fn fill_at_zero_keeps_a_colour_overlay_to_the_layers_shape_at_its_own_strength() {
+    // Photoshop's Fill leaves an overlay at full strength: a 100% green overlay on a 50% fill stays green.
+    let (w, h, inset) = (6, 6, 2);
+    let px = rect(w, h, [255, 0, 0, 255]);
+    let p = EffectPasses { overlay: Some(FillPass { color: [0.0, 1.0, 0.0], opacity: 1.0 }), fill: Some(0.0), ..Default::default() };
+    let out = render(&px, w, h, inset, &p);
+    let pw = w + 2 * inset;
+    assert_eq!(at(&out, pw, inset + 2, inset + 2), [0, 255, 0, 255], "the overlay is what is left");
+    assert_eq!(at(&out, pw, 0, 0), [0, 0, 0, 0], "and only where the layer was");
+}
+
+#[test]
+fn fill_comes_through_from_effects_only_when_shown_and_below_one() {
+    let effects = |opacity: f64, enabled: Option<bool>| -> LayerEffects {
+        let mut e: LayerEffects = serde_json::from_value(serde_json::json!({ "fill": { "opacity": opacity } })).unwrap();
+        e.fill.as_mut().unwrap().enabled = enabled;
+        e
+    };
+    assert_eq!(EffectPasses::from_effects(&effects(0.25, None)).fill, Some(0.25));
+    assert_eq!(EffectPasses::from_effects(&effects(1.0, None)).fill, None);
+    assert_eq!(EffectPasses::from_effects(&effects(0.25, Some(false))).fill, None, "a hidden Fill shows the pixels");
+    assert!(!effects(0.25, None).is_empty(), "a layer with only a Fill has an effect");
+    assert!(effects(1.5, None).fill.is_some() && !effects(1.5, None).is_valid(), "opacity must be within 0...1");
 }
 
 #[test]
