@@ -37,8 +37,13 @@ import { BrushOptions } from "./panels/BrushOptions";
 import { ContentFillPanel } from "./panels/ContentFillPanel";
 import {TextPanel} from "./panels/TextPanel";
 import {EffectsPanel} from "./panels/EffectsPanel";
+import {MovieTimeline} from "./panels/MovieTimeline";
 import {GifTimeline} from "./panels/GifTimeline";
 import "./styles.css";
+import "./appearance.css";
+import {GridSettings} from "./panels/GridSettings";
+import {SettingsSheet} from "./sheets/SettingsSheet";
+import {initializeControl} from "./shell/editor-control";
 
 export function App() {
   const [ready, setReady] = useState(false);
@@ -116,13 +121,23 @@ export function App() {
       catch (e) { useEditor.getState().setError(`The job worker could not start: ${e instanceof Error ? e.message : String(e)}`); }
       setVersion(engine.version());
       setReady(true);
+      void initializeControl().catch(e=>useEditor.getState().setError(String(e)));
     }).catch((e) => setError(String(e)));
   }, []);
   useShortcuts();
   if (error) return <div data-testid="engine-error">Engine failed to load: {error}</div>;
   if (!ready) return <div data-testid="engine-loading">Loading engine...</div>;
   return (
-    <div className={"app"+(canvasOnly?" canvas-only":"")}>
+    <div className={"app"+(canvasOnly?" canvas-only":"")} onKeyDownCapture={e=>{
+      const el=e.target;
+      if(el instanceof HTMLInputElement && el.type==="number" && !el.readOnly && !el.disabled && el.step!=="any" &&
+         el.closest(".adjust-panel") && (e.key==="ArrowUp" || e.key==="ArrowDown")){
+        e.preventDefault();e.stopPropagation();
+        if(e.key==="ArrowUp")el.stepUp(e.shiftKey?10:1);else el.stepDown(e.shiftKey?10:1);
+        el.dispatchEvent(new Event("input",{bubbles:true}));
+      }
+      if((e.ctrlKey||e.metaKey)&& e.key==="," && !useEditor.getState().sheet){e.preventDefault();useEditor.getState().openSheet({kind:"settings"});}
+    }}>
       <MenuBar />
       <ProjectTabs />
       <CropOptions />
@@ -141,6 +156,7 @@ export function App() {
         </div>
       </div>
       <GifTimeline />
+      <MovieTimeline />
       <AdjustPanel />
       <ContentFillPanel />
       <TextPanel />
@@ -149,6 +165,8 @@ export function App() {
       <UndrawnNotice />
       <div className="status" data-testid="engine-ready">Compositor engine {version} ({BUILD_MARKER}){documentSize}{working && <span data-testid="working"> - Working...</span>}</div>
       {banner && <div data-testid="error-banner" className="error-banner">{banner}<button onClick={() => useEditor.getState().setError(null)}>Dismiss</button></div>}
+      {sheet?.kind === "gridSettings" && <GridSettings />}
+      {sheet?.kind === "settings" && <SettingsSheet />}
       {sheet?.kind === "new" && <NewCanvasSheet />}
       {sheet?.kind === "searchCommands" && <CommandSearchSheet />}
       {sheet?.kind === "keyboardShortcuts" && <KeyboardShortcutsSheet />}

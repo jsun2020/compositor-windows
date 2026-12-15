@@ -1,3 +1,4 @@
+import { darkCanvas, grayCss } from "./presentation-colors";
 import {applyColorProof} from "./color-proof";
 import type { DocumentState, PreviewEdit } from "../engine/types";
 import type { EngineClient } from "../engine/client";
@@ -15,7 +16,8 @@ export class CpuRenderer implements Renderer {
     const W = Math.max(1, Math.round(viewport.viewSize.width * dpr)), H = Math.max(1, Math.round(viewport.viewSize.height * dpr));
     if (this.canvas.width !== W || this.canvas.height !== H) { this.canvas.width = W; this.canvas.height = H; }
     const ctx = this.ctx;
-    ctx.fillStyle = "#292929"; ctx.fillRect(0, 0, W, H);
+    const colors = options.colors ?? darkCanvas;
+    ctx.fillStyle = grayCss(colors.surround); ctx.fillRect(0, 0, W, H);
     const rect = viewport.documentRect({ width: state.width, height: state.height });
     // Round the left/right and top/bottom edges independently, then derive width/height from
     // their difference, matching gl-renderer's scissor rounding so the two renderers never
@@ -31,9 +33,10 @@ export class CpuRenderer implements Renderer {
     const region = { x: (vx0 - x) * docPerPx, y: (vy0 - y) * docPerPx, width: (vx1 - vx0) * docPerPx, height: (vy1 - vy0) * docPerPx };
     const outW = vx1 - vx0, outH = vy1 - vy0;
     if (options.checkerboard) {
+      const checker = colors.checker.map(grayCss);
       for (let cy = 0; cy < outH; cy += 8 * dpr) for (let cx = 0; cx < outW; cx += 8 * dpr) {
-        ctx.fillStyle = ((Math.floor(cx / (8 * dpr)) + Math.floor(cy / (8 * dpr))) % 2 === 0) ? "#cccccc" : "#f2f2f2";
-        ctx.fillRect(vx0 + cx, vy0 + cy, 8 * dpr, 8 * dpr);
+        ctx.fillStyle = checker[(Math.floor(cx / (8 * dpr)) + Math.floor(cy / (8 * dpr))) % 2];
+        ctx.fillRect(vx0 + cx, vy0 + cy, Math.min(8 * dpr, outW - cx), Math.min(8 * dpr, outH - cy));
       }
     } else { ctx.clearRect(vx0, vy0, outW, outH); }
     const premultiplied = engine.compositeEdit(state.id, edit, region, outW, outH);
@@ -49,10 +52,10 @@ export class CpuRenderer implements Renderer {
     scratch.getContext("2d")!.putImageData(image, 0, 0);
     ctx.drawImage(scratch, vx0, vy0);
   }
-  clear(): void {
+  clear(colors = darkCanvas): void {
     this.ctx.save();
     this.ctx.setTransform(1, 0, 0, 1, 0, 0);
-    this.ctx.fillStyle = "#292929";
+    this.ctx.fillStyle = grayCss(colors.surround);
     this.ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     this.ctx.restore();
   }

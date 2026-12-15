@@ -3,6 +3,8 @@ import { baseName, type ShellBridge } from "./bridge";
 
 /** In-memory shell for browser tests. */
 export class MockBridge implements ShellBridge {
+  async movieUrl(path:string) {const bytes=await this.readFile(path);return URL.createObjectURL(new Blob([bytes.slice().buffer],{type:/\.mov$/i.test(path)?"video/quicktime":"video/mp4"}));}
+  async pickMovie(){return this.picks.shift()??null;}
   readonly positionIsPhysical = false;
   private files = new Map<string, Uint8Array>();
   private packages = new Map<string, PackageFiles>();
@@ -38,18 +40,20 @@ export class MockBridge implements ShellBridge {
   async pickSavePackage(): Promise<string | null> { return this.nextPick(); }
   async pickImportImages(): Promise<string[]> { const p = this.nextPick(); return p ? [p] : []; }
   async pickExportFolder(): Promise<string | null> { return this.nextPick(); }
-  async existingFiles(paths: string[]): Promise<string[]> { return paths.filter(path => this.files.has(path)); }
+  async existingFiles(paths: string[]): Promise<string[]> { return paths.filter(path => this.files.has(path) || this.packages.has(path)); }
   async pickExportFile(): Promise<string | null> { return this.nextPick(); }
   async readPackage(path: string): Promise<PackageFiles> {
     const p = this.packages.get(path); if (!p) throw new Error(`${path} is not a Compositor project folder.`);
     return { manifest: p.manifest, images: p.images.map((i) => ({ name: i.name, bytes: new Uint8Array(i.bytes) })) };
   }
-  async writePackage(path: string, files: PackageFiles): Promise<void> {
+  async writePackage(path: string, files: PackageFiles, exclusive?: boolean): Promise<void> {
+    if(exclusive && (await this.existingFiles([path])).length) throw Error("Destination already exists");
     this.checkFailWrite();
     this.packages.set(path, { manifest: files.manifest, images: files.images.map((i) => ({ name: i.name, bytes: new Uint8Array(i.bytes) })) });
   }
   async readFile(path: string): Promise<Uint8Array> { const f = this.files.get(path); if (!f) throw new Error(`Cannot read ${path}`); return new Uint8Array(f); }
-  async writeFile(path: string, bytes: Uint8Array): Promise<void> {
+  async writeFile(path: string, bytes: Uint8Array, exclusive?: boolean): Promise<void> {
+    if(exclusive && (await this.existingFiles([path])).length) throw Error("Destination already exists");
     this.checkFailWrite();
     this.files.set(path, new Uint8Array(bytes));
   }

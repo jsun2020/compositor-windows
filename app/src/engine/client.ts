@@ -72,6 +72,12 @@ export class EngineClient {
   /** Drops the last history entry and returns to the state before it, with no redo: for a
    * gesture the user cancelled, such as Escape during an Alt-drag duplicate. */
   revert(doc: string): Dirty { return JSON.parse(this.wasm.revert(doc)) as Dirty; }
+  importMovie(doc:string|null, frame:ImageData, name:string, link:import("./types").MovieLink, at:{x:number;y:number}|null):string {
+    return this.wasm.import_movie(doc??undefined,new Uint8Array(frame.data.buffer),frame.width,frame.height,name,JSON.stringify(link),at?.x,at?.y);
+  }
+  movieFrame(doc:string,layer:string,frame:ImageData,link:import("./types").MovieLink,commit:boolean):void {
+    this.wasm.movie_frame(doc,layer,new Uint8Array(frame.data.buffer),frame.width,frame.height,JSON.stringify(link),commit);
+  }
   importImage(doc: string | null, bytes: Uint8Array, name: string, at: { x: number; y: number } | null): string {
     return this.wasm.import_image(doc ?? undefined, bytes, name, at?.x, at?.y);
   }

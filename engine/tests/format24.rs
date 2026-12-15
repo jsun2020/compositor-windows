@@ -1,5 +1,5 @@
 //! Project formats 23 and 24 (Mac 1.7.2 and 1.9): a layer's linked-movie record and the Fill layer
-//! effect. Windows reads both, keeps the movie link verbatim, and writes the lowest version a
+//! effect. Windows reads both, keeps the movie link, and writes the lowest version a
 //! document needs, so a Mac refuses nothing the document does not contain.
 use compositor_engine::*;
 use serde_json::json;
@@ -61,25 +61,26 @@ fn a_fill_with_a_hidden_effect_set_keeps_drawing_the_rest() {
 fn movie_manifest(version: u32, movie: serde_json::Value) -> String {
     let mut d = Document::new(30, 20);
     let mut l = Layer::with_pixels("Frame", Raster::from_premultiplied(30, 20, vec![0; 30 * 20 * 4]), Point { x: 0.0, y: 0.0 });
-    l.extra.unknown.insert("movie".into(), movie);
     d.layers.push(l);
     let mut m = d.manifest();
     m.version = version;
-    serde_json::to_string(&m).unwrap()
+    let mut value = serde_json::to_value(&m).unwrap();
+    value["layers"][0]["movie"] = movie;
+    value.to_string()
 }
 
 #[test]
 fn a_linked_movie_layer_opens_and_keeps_its_link_untouched() {
     let link = json!({ "bookmark": "AAECAw==", "duration": 12.5, "seconds": 3.25 });
     let parsed = Manifest::parse(&movie_manifest(23, link.clone())).unwrap();
-    assert_eq!(parsed.layers[0].unknown.get("movie"), Some(&link));
+    assert_eq!(parsed.layers[0].movie.as_ref().map(|m| serde_json::to_value(m).unwrap()), Some(link.clone()));
     let mut d = Document::new(30, 20);
     let mut l = Layer::with_pixels("Frame", Raster::from_premultiplied(30, 20, vec![0; 30 * 20 * 4]), Point { x: 0.0, y: 0.0 });
-    l.extra.unknown.insert("movie".into(), link.clone());
+    l.extra.movie = Some(serde_json::from_value(link.clone()).unwrap());
     d.layers.push(l);
     assert_eq!(d.manifest().version, 23, "the Mac refuses a movie link under version 23");
     let reopened = open_package(&save_package(&d).unwrap()).unwrap();
-    assert_eq!(reopened.layers[0].extra.unknown.get("movie"), Some(&link));
+    assert_eq!(reopened.layers[0].extra.movie.as_ref().map(|m| serde_json::to_value(m).unwrap()), Some(link));
 }
 
 #[test]

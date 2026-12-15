@@ -1,3 +1,4 @@
+import {drawGrid} from "../tools/layout-grid";
 import { drawStyledLine, smoothedRectPath } from "../tools/shape-path";
 import type { Viewport } from "./viewport";
 import type { Rect } from "../tools/crop-geometry";
@@ -171,6 +172,7 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, viewport: Viewport, d
     }
     ctx.restore();
   }
+  drawGrid(ctx,rect,viewport.pointsPerPixel,dpr);
   // Pixel grid once a document pixel is 8 device pixels or larger.
   if (viewport.zoom >= 8) {
     ctx.strokeStyle = "rgba(0,0,0,0.25)"; ctx.lineWidth = 1 / dpr;

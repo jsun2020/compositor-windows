@@ -1,3 +1,4 @@
+import { darkCanvas } from "./presentation-colors";
 import {applyColorProof} from "./color-proof";
 import type { Corners, Coverage, DocumentState, LayerDraw, LayerTransform, PreviewEdit, RenderPlan } from "../engine/types";
 import { DEFAULT_BLACK_WHITE, DEFAULT_COLOR_BALANCE, isSpatialKind, type AdjustmentKind } from "../engine/types";
@@ -646,12 +647,15 @@ export class GlRenderer implements Renderer {
   private screenPass(state: DocumentState, viewport: Viewport, dpr: number, options: RenderOptions): void {
     const gl = this.gl; const W = this.W, H = this.H;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, W, H); gl.disable(gl.SCISSOR_TEST);
-    gl.clearColor(0.16, 0.16, 0.16, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+    const colors = options.colors ?? darkCanvas;
+    const surround = colors.surround / 255;
+    gl.clearColor(surround, surround, surround, 1); gl.clear(gl.COLOR_BUFFER_BIT);
     const rect = viewport.documentRect({ width: state.width, height: state.height });
     const x0 = Math.round(rect.x * dpr), x1 = Math.round((rect.x + rect.width) * dpr), y0 = Math.round(rect.y * dpr), y1 = Math.round((rect.y + rect.height) * dpr);
     gl.enable(gl.SCISSOR_TEST); gl.scissor(x0, H - y1, x1 - x0, y1 - y0);
     if (options.checkerboard) {
       const p = this.programs.checker; gl.useProgram(p.program);
+      gl.uniform2f(p.uniforms.tones, colors.checker[0] / 255, colors.checker[1] / 255);
       gl.uniformMatrix3fv(p.uniforms.unitToClip, true, new Float32Array(mat3Mul(this.viewToClip(viewport, null), homographyUnitTo([{ x: rect.x, y: rect.y }, { x: rect.x + rect.width, y: rect.y }, { x: rect.x + rect.width, y: rect.y + rect.height }, { x: rect.x, y: rect.y + rect.height }]))));
       gl.uniform4f(p.uniforms.uvRect, 0, 0, 1, 1); gl.uniform1i(p.uniforms.flipX, 0); gl.uniform1i(p.uniforms.flipY, 0);
       gl.uniform2f(p.uniforms.sizePx, rect.width * dpr, rect.height * dpr); gl.uniform1f(p.uniforms.cell, 8 * dpr);
@@ -670,7 +674,7 @@ export class GlRenderer implements Renderer {
    * reduced one): the perf harness and e2e tests watch a large styled layer's images arrive. */
   textureKey(docId: string, id: string): string | null { return this.textures.get(docId, id)?.key ?? null; }
 
-  clear(): void {
+  clear(colors = darkCanvas): void {
     this.compositionKey = null;
     // The canvas outlives the last document. Release its document-sized caches
     // now while retaining compiled programs and the two fixed solid textures.
@@ -679,7 +683,8 @@ export class GlRenderer implements Renderer {
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.disable(gl.SCISSOR_TEST);
-    gl.clearColor(0.16, 0.16, 0.16, 1);
+    const surround = colors.surround / 255;
+    gl.clearColor(surround, surround, surround, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
   }
 

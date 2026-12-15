@@ -1,3 +1,4 @@
+import { openMovie, framePixels } from "../tools/movie";
 import {useColorProof,chooseColorProfile,initializeColorProfiles} from "../state/color-proof";
 import { BUSY_MESSAGE, useEditor } from "../state/store";
 import {developCameraRaw,isCameraRaw} from "../sheets/RawDevelopSheet";
@@ -108,6 +109,18 @@ export async function importImages(paths?: string[], at?: { x: number; y: number
     for (const path of files) {
       if (separateCanvases) target = null;
       try {
+        if(/\.(mov|mp4)$/i.test(path)){
+          const movie=await openMovie(bridge,path);
+          try {
+            const doc=target?useEditor.getState().documents[target]:null;
+            const used=doc?.layers.reduce((total,l)=>total+l.pixelsWidth*l.pixelsHeight,0)??0;
+            if(movie.videoWidth*movie.videoHeight>100_000_000-used)throw Error("The movie exceeds the project's pixel budget");
+            const frame=framePixels(movie);
+            const id=engine.importMovie(target,frame,bridge.baseName(path),{bookmark:"",windowsPath:path,duration:movie.duration,seconds:0},at??null);
+            if(!target){target=id; useEditor.getState().openDocument(id);}else useEditor.getState().refresh(id);
+          } finally {movie.dispose();}
+          continue;
+        }
         if(/\.(pdf|heic|heif|hif)$/i.test(path)){
           if(!bridge.decodeNativeImage)throw new Error("This image format requires the Windows native decoder");
           const doc=target?useEditor.getState().documents[target]:null;

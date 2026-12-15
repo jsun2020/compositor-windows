@@ -1,0 +1,31 @@
+/* Application chrome only. Canvas pixels, brush colours and document proofs keep their own colour space. */
+:root { --plot-bg:#242424; --plot-ink:#efefef; --plot-grid:#555; --curve-r:#fc7777; --curve-g:#69cc8e; --curve-b:#78a9ff; }
+:root[data-appearance=Light] {
+  color-scheme:light; --plot-bg:#fafafa; --plot-ink:#27313a; --plot-grid:#a4a9ad;
+  --curve-r:#b83136; --curve-g:#147947; --curve-b:#205fc1;
+}
+.movie-timeline input[type=range], .gif-controls input[type=range] { min-width:100px; flex:1 1 160px; max-width:450px; accent-color:#417db7; }
+.adjust-header,.sheet h2,.picker-title { text-align:center; }
+.sheet-backdrop[aria-label=Settings] .sheet { width:min(460px,92vw); font:13px system-ui,sans-serif; }
+.sheet-backdrop[aria-label=Settings] :is(h3,p) { margin:5px 0; }
+.sheet-backdrop[aria-label=Settings] textarea { width:100%; overflow-wrap:anywhere; }
+.sheet-backdrop[aria-label=Settings] input { width:auto; }
+[data-appearance=Light] .app, [data-appearance=Light] .sheet-backdrop { color:#23272b; }
+[data-appearance=Light] .app { background:#edf0f2; }
+[data-appearance=Light] :is(.menubar,.tabs,.tool-rail,.right-column,.layers,.layer-properties,.tool-options,.adjust-header,.status,.gif-timeline,.layers-footer,.context-menu,.menu-items,.adjust-panel,.color-picker,.sheet,.picker-header,.adjust-footer) { color:#25282c; background:#f0f1f3; border-color:#bfc4c8; }
+[data-appearance=Light] :is(.tab,.new-project-tab,.hint,.status) { color:#4d535c; }
+[data-appearance=Light] .tab.active { background:white; color:#171a1f; }
+[data-appearance=Light] .app :is(button,input:not([type=color]):not([type=range]),select,textarea), [data-appearance=Light] .sheet :is(input,select,button,textarea) { color:#25282c; background-color:#fafbfc; border-color:#b9bfc5; }
+[data-appearance=Light] .menubar button, [data-appearance=Light] .tab button { background:transparent; }
+[data-appearance=Light] .app button:hover { background-color:#d9e1ea; }
+[data-appearance=Light] .app :is(button.primary,button[aria-pressed=true],.layer-row.selected,.tab.active.selected) { background-color:#c9def1; color:#112e47; }
+[data-appearance=Light] .app :is(button:disabled,input:disabled,select:disabled) { color:#757b82; }
+[data-appearance=Light] .gif-frames button { color:#20252a; background:#e7eaed; }
+[data-appearance=Light] .app :is(.histogram,.curves) { background:var(--plot-bg);border-color:var(--plot-grid); }
+[data-appearance=Light] .app input[type=range] { accent-color:#296890; }
+
+
+[data-appearance=Light] .adjust-header { background:#e1e4e8; }
+[data-appearance=Light] .app .curves[data-channel=Red] { background:#fff4f3; }
+[data-appearance=Light] .app .curves[data-channel=Green] { background:#eff8f1; }
+[data-appearance=Light] .app .curves[data-channel=Blue] { background:#eef4ff; }

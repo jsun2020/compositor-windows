@@ -6,7 +6,7 @@ pub fn images(path:&Path)->Result<Vec<String>,String>{
   let entry=entry.map_err(|e|e.to_string())?;let p=entry.path();let name=entry.file_name().to_string_lossy().into_owned();
   if name.starts_with('.') || !entry.file_type().map_err(|e|e.to_string())?.is_file() {continue;}
   let ext=p.extension().and_then(|v|v.to_str()).unwrap_or("").to_ascii_lowercase();
-  if !["png","jpg","jpeg","tif","tiff","exr","hdr","webp","bmp","gif","heic","heif","hif","pdf","psd","psb","dng","cr2","cr3","crw","nef","nrw","arw","srf","sr2","raf","rw2","orf","pef","ptx","raw","rwl","srw","3fr","fff","iiq","kdc","dcr","mos","mef","erf","x3f"].contains(&ext.as_str()){continue;}
+  if !["mov","mp4","png","jpg","jpeg","tif","tiff","exr","hdr","webp","bmp","gif","heic","heif","hif","pdf","psd","psb","dng","cr2","cr3","crw","nef","nrw","arw","srf","sr2","raf","rw2","orf","pef","ptx","raw","rwl","srw","3fr","fff","iiq","kdc","dcr","mos","mef","erf","x3f"].contains(&ext.as_str()){continue;}
   if files.len()>=10_000 {return Err(format!("{} contains more than 10,000 images.",path.display()));}
   files.push(p.to_string_lossy().into_owned());
  }

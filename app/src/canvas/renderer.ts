@@ -5,7 +5,9 @@ import type { Viewport } from "./viewport";
 import { GlRenderer } from "./gl-renderer";
 import { CpuRenderer } from "./cpu-renderer";
 
-export interface RenderOptions { checkerboard: boolean; colorProof?:import("./color-proof").ColorProof; }
+import type { CanvasColors } from "./presentation-colors";
+
+export interface RenderOptions { checkerboard: boolean; colors?: CanvasColors; colorProof?:import("./color-proof").ColorProof; }
 /** What a renderer may use besides the engine: the job worker (for large styled layers' effects
  * images, effects-images.ts), a way to ask for another frame when one of its results lands, and a way
  * to say that making one failed (the error banner). */
@@ -17,7 +19,7 @@ export interface Renderer {
    * texture upload depends on the render plan and the zoom, so it happens inside `render`. */
   render(engine: EngineClient, state: DocumentState, viewport: Viewport, dpr: number, options: RenderOptions, edit: PreviewEdit | null): void;
   /** Clears the visible picture when no document is open, keeping the renderer usable. */
-  clear(): void;
+  clear(colors?: CanvasColors): void;
   /** RGBA, top-down, the whole canvas element. */
   readPixels(): Uint8Array;
   dispose(): void;

@@ -16,7 +16,7 @@ fn one_stroke_caps_opacity_and_allocates_only_its_footprint(){
 #[test]
 fn eraser_selection_and_soft_tip_are_bounded(){
     let(mut e,doc,id)=setup();let mut s=stroke(vec![p(32.0,32.0)]);s.diameter=30.0;s.opacity=1.0;s.hardness=0.0;paint(&mut e,doc,id,false,s.clone());
-    let before=image(&e,doc);assert!(before.pixel(32,32)[3]>before.pixel(42,32)[3]);assert!(before.pixel(48,32)[3]>0&&before.pixel(48,32)[3]<before.pixel(42,32)[3],"a soft tip keeps a faint fringe past the nominal 15 px radius (Mac 1.7.2)");assert_eq!(before.pixel(54,32),[0;4]);
+    let before=image(&e,doc);assert!(before.pixel(32,32)[3]>before.pixel(42,32)[3]);assert!(before.pixel(48,32)[3]>0&&before.pixel(48,32)[3]<before.pixel(42,32)[3],"a soft tip keeps a faint fringe past the nominal 15 px radius (Mac 1.7.2)");assert_eq!(before.pixel(48,32),[30,0,0,30]);assert_eq!(before.pixel(52,32),[0;4]);assert_eq!(before.pixel(54,32),[0;4]);
     select(&mut e,doc,30.0,30.0,4.0,4.0);s.erasing=true;s.hardness=1.0;paint(&mut e,doc,id,false,s);
     let erased=image(&e,doc);assert_eq!(erased.pixel(32,32),[0;4]);assert_eq!(erased.pixel(35,32),before.pixel(35,32));
     e.undo(doc).unwrap();assert_eq!(image(&e,doc).bytes(),before.bytes());

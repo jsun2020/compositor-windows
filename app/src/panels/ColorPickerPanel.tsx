@@ -18,6 +18,8 @@ export function ColorPickerPanel() {
   const picker = s.colorPicker;
   const color = s.pickerColor();
   const [hexDraft, setHexDraft] = useState<string | null>(null);
+  const currentHex = color ? hexOf(color) : null;
+  useEffect(() => setHexDraft(null), [currentHex, !!picker]);
   const panelRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!picker) return;

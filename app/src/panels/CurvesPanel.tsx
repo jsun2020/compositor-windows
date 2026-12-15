@@ -4,14 +4,15 @@ import { LEVELS_CHANNELS } from "../tools/levels-tools";
 import { curveSamples, insertPoint, movePoint, nearestPoint, removePoint } from "../tools/curves-editor";
 import type { CurvePoint, LevelsChannel } from "../engine/types";
 
+import {useAppearance} from "../state/appearance";
 const SIZE = 256;
-const TINTS: Record<string, string> = { RGB: "#e0e0e0", Red: "#ff6a6a", Green: "#62d862", Blue: "#6a96ff" };
 const STRAIGHT: CurvePoint[] = [{ x: 0, y: 0 }, { x: 255, y: 255 }];
 const isStraight = (p: CurvePoint[]) => p.length === 2 && p[0].x === 0 && p[0].y === 0 && p[1].x === 255 && p[1].y === 255;
 
 export function CurvesPanel() {
   const s = useEditor();
   const edit = s.adjustEdit!;
+  const appearance = useAppearance();
   const settings = edit.adjustment!.curves;
   const index = LEVELS_CHANNELS.indexOf(settings.channel);
   const points = settings.channels[index];
@@ -28,17 +29,19 @@ export function CurvesPanel() {
     const element = canvas.current; if (!element) return;
     const ctx = element.getContext("2d")!;
     ctx.clearRect(0, 0, SIZE, SIZE);
-    ctx.strokeStyle = "#3a3a3a"; ctx.beginPath(); ctx.moveTo(0, SIZE); ctx.lineTo(SIZE, 0); ctx.stroke();
-    const trace = (curve: CurvePoint[], color: string, alpha: number) => {
-      ctx.globalAlpha = alpha; ctx.strokeStyle = color; ctx.beginPath();
-      curveSamples(curve, SIZE).forEach((y, x) => (x === 0 ? ctx.moveTo(x, SIZE - y) : ctx.lineTo(x, SIZE - y)));
-      ctx.stroke(); ctx.globalAlpha = 1;
-    };
-    // On RGB, the color channels that have been changed show behind it, each in its own color.
-    if (index === 0) for (let c = 1; c < settings.channels.length; c++) if (!isStraight(settings.channels[c])) trace(settings.channels[c], TINTS[LEVELS_CHANNELS[c]] ?? "#e0e0e0", 0.6);
-    trace(points, TINTS[settings.channel] ?? "#e0e0e0", 1);
-    points.forEach((p, i) => { ctx.fillStyle = i === selectedIndex ? "#4da3ff" : "#e0e0e0"; ctx.fillRect(p.x - 3, SIZE - p.y - 3, 6, 6); });
-  }, [points, selectedIndex, settings.channels, index]);
+    const style = getComputedStyle(element);
+    const ink = (key:string) => style.getPropertyValue(key).trim();
+    const colors = ["--plot-ink","--curve-r","--curve-g","--curve-b"].map(ink);
+    ctx.strokeStyle = ink("--plot-grid"); ctx.beginPath(); ctx.moveTo(0,SIZE); ctx.lineTo(SIZE,0); ctx.stroke();
+    function plot(curve:CurvePoint[], color:string) {
+      ctx.strokeStyle=color; ctx.beginPath();
+      curveSamples(curve,SIZE).forEach((y,x)=>x ? ctx.lineTo(x,SIZE-y) : ctx.moveTo(x,SIZE-y));
+      ctx.stroke();
+    }
+    if (index===0) settings.channels.slice(1).forEach((curve,i)=>{if(curve.some(p=>p.x!==p.y))plot(curve,colors[i+1]);});
+    plot(points,colors[index]);
+    points.forEach((p,i)=>{ctx.fillStyle=i===selectedIndex?"#448ad0":colors[index];ctx.fillRect(p.x-3,SIZE-p.y-3,6,6);});
+  },[settings,index,points,selectedIndex,appearance]);
   const pointAt = (e: React.PointerEvent | React.MouseEvent): CurvePoint => {
     const r = canvas.current!.getBoundingClientRect();
     return { x: ((e.clientX - r.left) / r.width) * 255, y: 255 - ((e.clientY - r.top) / r.height) * 255 };
@@ -52,7 +55,7 @@ export function CurvesPanel() {
       <label>Channel <select data-testid="curves-channel" value={settings.channel} onChange={(e) => s.updateAdjust({ adjustment: { ...edit.adjustment!, curves: { ...settings, channel: e.target.value as LevelsChannel } } })}>
         {LEVELS_CHANNELS.map((c) => <option key={c} value={c}>{c}</option>)}
       </select></label>
-      <canvas data-testid="curves-editor" ref={canvas} width={SIZE} height={SIZE} className="curves"
+      <canvas data-testid="curves-editor" ref={canvas} width={SIZE} height={SIZE} className="curves" data-channel={settings.channel}
         onPointerDown={(e) => {
           const at = pointAt(e);
           const hit = nearestPoint(points, at, 8);

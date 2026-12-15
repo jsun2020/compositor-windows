@@ -11,9 +11,12 @@ A free, open-source Windows image editor ported from Compositor for macOS, built
 
 A filter's or Hue/Saturation's panel keeps its own undo on the open AdjustEdit (`state/panel-undo.ts`): `past`/`future` hold the settings before each change (`PanelSnapshot`: the adjustment and the filter params), and store `undo`/`redo` step them while the panel is open. Changes made in one pointer press (`watchPresses`/`currentPress`), or in one text field within 700 ms, are one step; picking Hue/Saturation's range is not a step (the range is pinned when snapshots are compared). Levels and Curves keep the document's undo. `shortcuts/arrow-steps.ts` is one window-level handler that gives every `input[type=number]` the Up/Down rule (1, Shift 10, finer in narrow fractional ranges). `moveBrush` locks a Shift stroke to its row or column (`brushAxis`/`brushAxisLocked`), including the pointer used for smoothing's catch-up. See the [release notes](releases/0.14.1.md).
 
-## Mac 1.9.2 update — Windows 0.14.0
+## Mac 1.9.2 update — included in Windows 0.14.1
 
 Project formats 23 (linked movie record, kept verbatim) and 24 (Fill layer effect) read and write; a document is saved in the lowest format it needs. Fill is applied in `render_passes` after the other effect passes (`faded = kept*(1-fill); rgb -= pixel*faded; a *= 1-faded`). `BrushSpec` gains `kind` (Airbrush, Pen, Pencil) and `fromPen`; the Pen taper, the Pencil density integral and paper-tooth coverage follow Mac 1.9's BrushStroke and BrushPixels. The PSD importer reads 16-bit files (layers in the `Lr16` block when the layer info is empty), ZIP and ZIP-with-prediction channels, and `lfx2`/`lmfx` layer effects. WebP export is lossless (the `image` crate's pure-Rust encoder). See the [release notes](releases/0.14.0.md).
+## Mac 1.8.1 update — Windows 0.14.0
+
+Linked MOV/MP4 layers use project format 23. The Windows portable includes a local stdio MCP helper, disabled in the editor by default. [Movie transport, appearance and editor control](releases/0.14.0.md).
 
 ## Mac 1.6.15 update — Windows 0.13.0
 

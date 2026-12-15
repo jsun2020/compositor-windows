@@ -36,6 +36,30 @@ fn rename(from: &Path, to: &Path) -> std::io::Result<()> {
     fs::rename(from, to)
 }
 
+/// Publish an entire directory without replacing even an empty user-owned destination.
+pub fn commit_new(stage: &Path, dest: &Path) -> std::io::Result<()> {
+    #[cfg(windows)] {
+        use std::os::windows::ffi::OsStrExt;
+        use windows::{core::PCWSTR,Win32::Storage::FileSystem::MoveFileW};
+        let source:Vec<_>=stage.as_os_str().encode_wide().chain(Some(0)).collect();
+        let target:Vec<_>=dest.as_os_str().encode_wide().chain(Some(0)).collect();
+        // MoveFileW requires a nonexistent destination; staging is on the same volume.
+        unsafe {MoveFileW(PCWSTR(source.as_ptr()),PCWSTR(target.as_ptr()))}.map_err(std::io::Error::other)
+    }
+    #[cfg(any(target_os="macos",target_os="linux"))] {
+        use std::{ffi::CString,os::unix::ffi::OsStrExt};
+        let a=CString::new(stage.as_os_str().as_bytes())?;
+        let b=CString::new(dest.as_os_str().as_bytes())?;
+        #[cfg(target_os="macos")]
+        let result=unsafe {libc::renamex_np(a.as_ptr(),b.as_ptr(),libc::RENAME_EXCL)};
+        #[cfg(target_os="linux")]
+        let result=unsafe {libc::renameat2(libc::AT_FDCWD,a.as_ptr(),libc::AT_FDCWD,b.as_ptr(),libc::RENAME_NOREPLACE)};
+        if result==0 {Ok(())} else {Err(std::io::Error::last_os_error())}
+    }
+    #[cfg(not(any(windows,target_os="macos",target_os="linux")))]
+    Err(std::io::Error::other("Exclusive project copy is unavailable on this platform"))
+}
+
 /// Swaps the staged directory into place. Either the old package or the new one survives a failure.
 pub fn commit(stage: &Path, final_path: &Path) -> std::io::Result<()> {
     let backup = if final_path.exists() {

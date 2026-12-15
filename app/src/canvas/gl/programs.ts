@@ -286,8 +286,9 @@ precision highp float;
 in vec2 uv;
 uniform vec2 sizePx;
 uniform float cell;
+uniform vec2 tones;
 out vec4 color;
-void main() { vec2 p = floor(uv * sizePx / cell); float c = mod(p.x + p.y, 2.0) < 1.0 ? 0.80 : 0.95; color = vec4(c, c, c, 1.0); }`;
+void main() { vec2 p = floor(uv * sizePx / cell); float c = mod(p.x + p.y, 2.0) < 1.0 ? tones.x : tones.y; color = vec4(c, c, c, 1.0); }`;
 
 // Ports rgb_to_hsl/hsl_to_rgb/adjust_rgb from engine/src/adjust/hsv.rs and mix32/lattice/grain_field
 // from engine/src/adjust/grain.rs. Every constant here must match those files exactly: the CPU
@@ -691,7 +692,7 @@ export function createPrograms(gl: WebGL2RenderingContext): Programs {
       opaque: batch.submit(VERT_SCREEN, FRAG_OPAQUE, ["src"]),
       restore: batch.submit(VERT_SCREEN, FRAG_RESTORE, ["src", "alpha"]),
       blit: batch.submit(VERT_SCREEN, FRAG_BLIT, ["src", "offset"]),
-      checker: batch.submit(VERT_UNIT, FRAG_CHECKER, ["unitToClip", "uvRect", "flipX", "flipY", "sizePx", "cell"]),
+      checker: batch.submit(VERT_UNIT, FRAG_CHECKER, ["unitToClip", "uvRect", "flipX", "flipY", "sizePx", "cell", "tones"]),
       adjust: batch.submit(VERT_SCREEN, FRAG_ADJUST, ["src", "coverage", "useCoverage", "lut", "response", "opacity", "mode", "kind", "deviceToDoc", "colorize", "colorizeAmounts", "grain", "grainSeed",
         "bwLow", "bwHigh", "bwTint", "cbShadows", "cbMidtones", "cbHighlights", "cbPreserve", "noiseParams", "noiseSeed"]),
       halve: batch.submit(VERT_SCREEN, FRAG_HALVE, ["src", "size"]),

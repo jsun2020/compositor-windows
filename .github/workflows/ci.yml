@@ -100,6 +100,8 @@ jobs:
           git config --show-origin --get-regexp 'core\.(autocrlf|eol|filemode)'
           $zips = @(Get-ChildItem build-artifacts/windows-x64 -Filter '*.zip' -File)
           if ($zips.Count -ne 1) { throw 'Expected exactly one fresh portable ZIP' }
+          node scripts/test-portable-editor.mjs (Join-Path $zips[0].DirectoryName $zips[0].BaseName)
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged editor and MCP integration failed' }
           node scripts/verify-portable-release.mjs $zips[0].FullName build-artifacts/release-upload
           if ($LASTEXITCODE -ne 0) { throw 'Portable integrity check failed' }
       - name: Retain release ZIP, hashes and provenance

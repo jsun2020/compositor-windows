@@ -81,9 +81,10 @@ Use it alongside your existing workflow. Complex Photoshop documents and Mac/Win
 
 **Windows 0.14.1** brings Mac 1.9.3: a filter's or Hue/Saturation's panel has its own undo, Up and Down step every numeric field by 1 (Shift 10), Shift brush strokes stay on their line, and placing a filter's line or center shows a crosshair. [Read the notes](docs/releases/0.14.1.md).
 
-Windows 0.14.0 brought Mac 1.9.2: project formats 23 and 24, the Fill layer effect, Pen and Pencil brushes, 16-bit Photoshop import with layer effects, and lossless WebP export. [Read the feature and compatibility notes](docs/releases/0.14.0.md).
+Windows 0.14.1 also carries the Mac 1.9.2 changes: project format 24, the Fill layer effect, Pen and Pencil brushes, 16-bit Photoshop import with layer effects, and lossless WebP export.
 
 **Windows 0.13.0** adds layered PSD export, individual layer PNGs, editable Reduce Noise, inside strokes and local depth-aware lighting from the Mac 1.6.15 series. [Read the feature and compatibility notes](docs/releases/0.13.0.md).
+Windows 0.14.0 brought the Mac 1.8.1 movie workflow to Windows. Drop in a video, scrub to a shot and grab it as a layer. Switch between light and dark workspaces, or connect a local AI client to edit the same canvas. [See what’s new and how to connect](docs/releases/0.14.0.md).
 
 Found a rough edge or have an idea? **[Open an issue](https://github.com/jsun2020/compositor-windows/issues)** with what you were doing, your app version and, when useful, a small example you can share.
 
