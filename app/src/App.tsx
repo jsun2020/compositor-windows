@@ -129,13 +129,6 @@ export function App() {
   if (!ready) return <div data-testid="engine-loading">Loading engine...</div>;
   return (
     <div className={"app"+(canvasOnly?" canvas-only":"")} onKeyDownCapture={e=>{
-      const el=e.target;
-      if(el instanceof HTMLInputElement && el.type==="number" && !el.readOnly && !el.disabled && el.step!=="any" &&
-         el.closest(".adjust-panel") && (e.key==="ArrowUp" || e.key==="ArrowDown")){
-        e.preventDefault();e.stopPropagation();
-        if(e.key==="ArrowUp")el.stepUp(e.shiftKey?10:1);else el.stepDown(e.shiftKey?10:1);
-        el.dispatchEvent(new Event("input",{bubbles:true}));
-      }
       if((e.ctrlKey||e.metaKey)&& e.key==="," && !useEditor.getState().sheet){e.preventDefault();useEditor.getState().openSheet({kind:"settings"});}
     }}>
       <MenuBar />
